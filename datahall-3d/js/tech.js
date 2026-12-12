@@ -55,6 +55,72 @@ export const TICKETS = [
     ],
   },
   {
+    id: 'REQ-2240', pri: 'P3', sla: 420, title: 'Rack and stack: install a 2U server in R07', kind: 'Installation',
+    brief: 'A new 2U server has arrived for R07, position U33. Install it on rails, power it from both feeds and update the records.',
+    steps: [
+      { go: a => a.walkTo(a.spot.goods()).then(() => a.view('overview')),
+        q: 'The server is in goods-in. Before you move it?',
+        opts: [
+          { t: 'Check the work order: rack and U position on the elevation, weight, and the rack\'s power budget', ok: true, cat: 'accuracy' },
+          { t: 'Put it in any empty space, records can be fixed later', ok: false, cat: 'accuracy', why: 'Unplanned positions break the rack elevation, power and cooling plans. Install exactly where the work order says.' },
+        ], after: a => a.work(900) },
+      { go: a => a.walkTo(a.spot.front('R07')).then(() => { a.faceRack('R07'); a.focusFront('R07'); }),
+        q: 'The server weighs 28 kg. How do you get it into the rack?',
+        opts: [
+          { t: 'Fit the rails first, then a two-person lift (or a server lift)', ok: true, cat: 'safety' },
+          { t: 'Lift it alone and hold it in place while screwing it in', ok: false, cat: 'safety', why: 'Single-person lifts of heavy kit cause back injuries and dropped servers. Rails first, then two people or a lift.' },
+        ], after: a => a.work(800) },
+      { q: 'Blanking panel off, rails in. Mounting the server?',
+        opts: [
+          { t: 'Slide it onto the rails until it latches, fit the retaining screws, check it slides freely', ok: true, cat: 'accuracy' },
+          { t: 'Rest it on top of the server below, rails are optional', ok: false, cat: 'safety', why: 'Unsupported servers bend chassis, block airflow and can fall when the one below is serviced.' },
+        ], after: a => a.installServer() },
+      { go: a => a.walkTo(a.spot.back('R07')).then(() => { a.faceRack('R07', true); a.focusBack('R07'); }),
+        q: 'Power cords at the back?',
+        opts: [
+          { t: 'One cord to PDU A and one to PDU B, after checking both feeds have headroom', ok: true, cat: 'safety' },
+          { t: 'Both cords into PDU A, it\'s closer', ok: false, cat: 'safety', why: 'Both cords on one feed removes 2N redundancy: losing feed A would drop the server.' },
+        ], after: async a => { await a.work(500); await a.cords(); } },
+      { q: 'The server powers on. Before you leave?',
+        opts: [
+          { t: 'Refit any open blanking panels, record serial and U position in DCIM, close the ticket with a photo', ok: true, cat: 'accuracy' },
+          { t: 'Nothing, it\'s powered on', ok: false, cat: 'accuracy', why: 'Untracked assets cause wrong-server mistakes later. DCIM must match the rack.' },
+        ], after: a => a.work(800) },
+    ],
+  },
+  {
+    id: 'CHG-5531', pri: 'P3', sla: 420, needs: 'REQ-2240', title: 'Structured cabling: patch the new server in R07', kind: 'Cabling',
+    brief: 'Patch the new R07 server NIC1 to the top-of-rack switch port 12 with copper, and add a fibre uplink from the switch to the overhead tray.',
+    steps: [
+      { go: a => a.walkTo(a.spot.front('R07')).then(() => { a.faceRack('R07'); a.focusFront('R07'); }),
+        q: 'Which switch port?',
+        opts: [
+          { t: 'Follow the port map in the change: NIC1 to switch port 12', ok: true, cat: 'accuracy' },
+          { t: 'Any free port, the network team will find it', ok: false, cat: 'accuracy', why: 'The wrong port puts the server on the wrong VLAN. Always follow the port map.' },
+        ] },
+      { q: 'Copper patch lead for a short run inside the rack?',
+        opts: [
+          { t: 'A pre-made Cat6A patch lead of the right length', ok: true, cat: 'accuracy' },
+          { t: 'A spare 5 m cable, coil up the extra', ok: false, cat: 'accuracy', why: 'Coiled slack blocks airflow and makes tracing hard. Use the right length.' },
+        ], after: async a => { await a.work(500); await a.patch(); } },
+      { q: 'Fibre uplink from the switch to the overhead tray?',
+        opts: [
+          { t: 'Scope and clean the LC ends, keep the bend radius, route through the tray', ok: true, cat: 'accuracy' },
+          { t: 'Pull it tight with zip ties so it looks neat', ok: false, cat: 'accuracy', why: 'Tight zip ties and sharp bends crush fibre and cause loss. Use velcro and gentle bends.' },
+        ], after: async a => { await a.work(500); await a.uplink(); } },
+      { q: 'Dressing the cables?',
+        opts: [
+          { t: 'Route through the vertical cable manager, velcro not zip ties, keep the server fronts clear, label both ends', ok: true, cat: 'accuracy' },
+          { t: 'Leave them hanging across the server fronts', ok: false, cat: 'accuracy', why: 'Cables across the front block airflow and get snagged when servers are pulled out.' },
+        ], after: a => a.velcro() },
+      { q: 'Handover?',
+        opts: [
+          { t: 'Check link lights, ask the network team to confirm the port is up on the right VLAN, update records', ok: true, cat: 'accuracy' },
+          { t: 'Close the ticket, the cable is plugged in', ok: false, cat: 'accuracy', why: 'A plugged cable is not a working link. Verify and get confirmation first.' },
+        ], after: a => a.work(700) },
+    ],
+  },
+  {
     id: 'CHG-5517', pri: 'P3', sla: 360, title: 'Fibre cross-connect R02 to R06', kind: 'Change',
     brief: 'Install a single-mode LC duplex cross-connect from the R02 patch panel port 12 to R06 port 4.',
     steps: [
@@ -117,7 +183,7 @@ export function createShift(sim, anim, ui) {
 
   async function start(id) {
     if (busy || cur) return;
-    const tk = TICKETS.find(t => t.id === id); if (!tk || score.done.includes(id)) return;
+    const tk = TICKETS.find(t => t.id === id); if (!tk || score.done.includes(id) || (tk.needs && !score.done.includes(tk.needs))) return;
     cur = { tk, i: 0, t0: performance.now() };
     tk.setup?.(anim);
     anim.techLabel(tk.id);

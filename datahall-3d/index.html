@@ -9,7 +9,7 @@
 <meta property="og:title" content="Data Hall 3D: real-time data centre operations demo">
 <meta property="og:description" content="3D data hall with live airflow, alarms, IoT sensors over MQTT and technician tasks. By Tansin Habib.">
 <meta property="og:image" content="https://tansinhabib26.github.io/datacentre-monitoring-demo/datahall-3d/docs/overview.png">
-<link rel="stylesheet" href="style.css?v=1">
+<link rel="stylesheet" href="style.css?v=2">
 <script type="importmap">{"imports":{"three":"./vendor/three.module.min.js"}}</script>
 </head>
 <body>
@@ -47,6 +47,7 @@
 <nav class="dock glass" aria-label="Controls">
   <button data-tab="drills"><span>⚡</span>Drills</button>
   <button data-tab="tech"><span>🛠</span>Technician</button>
+  <button data-tab="practice"><span>🎯</span>Practice</button>
   <button data-tab="iot"><span>📡</span>IoT</button>
   <button data-tab="views"><span>🎥</span>Views</button>
   <button data-tab="about"><span>ⓘ</span>About</button>
@@ -63,7 +64,8 @@
     <ul>
       <li><b>Tap a rack</b> for live sensors and power.</li>
       <li><b>Drills</b> break things: cooling failure, power cut, hot spot.</li>
-      <li><b>Technician</b> works real tickets in 3D and gets scored.</li>
+      <li><b>Technician</b> works real tickets in 3D: rack and stack, cabling with a close-up of every port.</li>
+      <li><b>Practice</b> drills the steps of each procedure in the right order.</li>
       <li><b>IoT live</b> connects to an MQTT broker or runs a virtual ESP32.</li>
     </ul>
     <div class="rowb"><button id="demo" class="btn primary">▶ Watch the auto demo</button><button id="go" class="btn">Explore it myself</button></div>
@@ -72,6 +74,6 @@
 </div>
 
 <noscript><p class="nojs">This demo needs JavaScript. See the <a href="../dashboard/">2D dashboard</a>.</p></noscript>
-<script type="module" src="js/main.js?v=1"></script>
+<script type="module" src="js/main.js?v=2"></script>
 </body>
 </html>
