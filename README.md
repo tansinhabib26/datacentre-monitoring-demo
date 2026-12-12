@@ -15,6 +15,10 @@ Portfolio projects by Tansin Habib for data centre operations technician roles: 
 | [iot-sensor/](iot-sensor/) | ESP32 / Raspberry Pi rack sensor that publishes JSON over MQTT, plus a Python simulator for running without hardware. |
 | [technician-sim/](technician-sim/) | Interactive night-shift simulator: work a ticket queue (smart-hands disk swap, rack and stack, fibre cross-connect, PDU trip, hot spot, UPS on battery, visitor access, PDU change with MOP and rollback) and get scored on safety, accuracy and SLA, with an end-of-shift report. |
 
+## Project guide
+
+[Interview prep guide (PDF)](docs/interview-prep-guide.pdf): plain-English explanation of each project, the data centre concepts behind them, and common interview questions.
+
 ## How they connect
 
 ```
