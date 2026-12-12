@@ -1,0 +1,703 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Technician shift simulator</title>
+<meta name="claude:search" content="An interactive data centre operations technician shift simulator. The player works a night shift ticket queue: smart-hands disk swap, rack and stack with a power budget, fibre cross-connect, PDU breaker trip, hot spot alarm, UPS on battery, visitor access control and a change with a MOP and rollback. Each decision is scored on safety, accuracy and SLA, ending with an end-of-shift report and handover note. Clean Swiss-style layout with a black, white and signal red palette and drawn server racks.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0e0e0e);--ink:light-dark(#000,#f1f1f1);--mut:light-dark(#5f5f5f,#a3a3a3);--soft:light-dark(#f1f1f1,#1a1a1a);--line:light-dark(#d6d6d6,#333);--red:light-dark(#e4002b,#ff4258);--ok:light-dark(#00804a,#3ccf8e);--warn:light-dark(#b25e00,#f0a33a);--rack:light-dark(#1c1c1c,#262626);--dev:light-dark(#3b3b3b,#3d3d3d)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Archivo,system-ui,-apple-system,"Segoe UI",sans-serif;overflow-x:clip}
+h1,h2,h3{font-stretch:112%;font-weight:800;line-height:1.05;margin:0}
+h1{font-size:clamp(32px,5.2vw,52px);letter-spacing:-.01em}
+h2{font-size:clamp(24px,3.2vw,34px)}
+h3{font-size:19px;line-height:1.2}
+p{margin:0 0 12px}
+a{color:inherit}
+button{font:inherit;color:inherit;cursor:pointer}
+button:focus-visible,a:focus-visible,input:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+.band{padding-block:clamp(24px,3.5vw,52px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1240px;margin:0 auto}
+header.band{border-top:10px solid var(--ink);padding-bottom:20px}
+.top{display:flex;flex-wrap:wrap;gap:20px 40px;align-items:flex-end;justify-content:space-between}
+.top p{color:var(--mut);max-width:60ch;margin:12px 0 0}
+.stat{display:flex;flex-wrap:wrap;gap:12px 28px;align-items:flex-end}
+.clock{font-stretch:112%;font-weight:800;font-size:clamp(40px,6vw,64px);line-height:.9;font-variant-numeric:tabular-nums}
+.clock small{display:block;font-size:13px;font-weight:500;font-stretch:100%;color:var(--mut);margin-bottom:6px}
+.meter{width:118px}
+.meter b{display:block;font-size:28px;font-stretch:112%;font-weight:800;line-height:1;font-variant-numeric:tabular-nums}
+.meter span{font-size:13px;color:var(--mut)}
+.meter i{display:block;height:6px;background:var(--soft);margin-top:6px}
+.meter i em{display:block;height:100%;background:var(--ink);transition:width .4s}
+.meter.low i em{background:var(--red)}
+main.band{padding-top:0}
+.game{display:grid;grid-template-columns:minmax(0,1fr);gap:20px;border-top:3px solid var(--ink);padding-top:20px}
+@media(min-width:900px){.game{grid-template-columns:330px minmax(0,1fr)}}
+.queue h2,.side h2{font-size:20px;margin-bottom:10px}
+.qlist{display:grid;gap:8px}
+.tk{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 12px;text-align:left;width:100%;background:var(--bg);border:1px solid var(--line);padding:12px;min-height:44px}
+.tk:hover{border-color:var(--ink)}
+.tk.cur{border:2px solid var(--ink);padding:11px}
+.tk.done{opacity:.6;cursor:default}
+.tk .t{font-weight:600;line-height:1.3}
+.tk .m{grid-column:2;font-size:13px;color:var(--mut);display:flex;flex-wrap:wrap;gap:2px 10px}
+.tk .m .late{color:var(--red);font-weight:700}
+.tk .m .met{color:var(--ok);font-weight:700}
+.pri{grid-row:span 2;font-stretch:112%;font-weight:800;font-size:15px;width:38px;height:38px;display:grid;place-items:center;border:2px solid var(--ink)}
+.pri.p1{background:var(--red);border-color:var(--red);color:#fff}
+.pri.p2{background:var(--ink);color:var(--bg)}
+.empty{color:var(--mut);font-size:14px;padding:8px 0}
+.work{border:1px solid var(--line);background:var(--bg);padding:clamp(16px,2.5vw,28px);min-height:520px}
+.kick{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:13px;color:var(--mut);margin-bottom:8px}
+.kick b{color:var(--ink)}
+.kv{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:0;background:var(--soft);border:1px solid var(--line);margin:14px 0}
+.kv div{box-shadow:0 0 0 .5px var(--line);padding:8px 10px;font-size:14px}
+.kv span{display:block;font-size:13px;color:var(--mut)}
+.kv b{font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.steps{display:flex;gap:4px;margin:16px 0 14px}
+.steps i{flex:1;height:5px;background:var(--soft)}
+.steps i.on{background:var(--ink)}
+.steps i.now{background:var(--red)}
+.q{font-size:clamp(19px,2.2vw,23px);font-weight:700;line-height:1.25;margin:4px 0 12px;font-stretch:106%}
+.opts{display:grid;gap:8px;margin-top:12px}
+.opt{display:flex;gap:12px;align-items:flex-start;text-align:left;width:100%;background:var(--bg);border:1px solid var(--ink);padding:12px 14px;min-height:48px;line-height:1.4}
+.opt:hover:not([disabled]){background:var(--soft)}
+.opt .k{flex:none;width:26px;height:26px;border:1.5px solid currentColor;display:grid;place-items:center;font-size:13px;font-weight:700}
+.opt.sel{background:var(--ink);color:var(--bg)}
+.opt[disabled]{cursor:default;border-color:var(--line)}
+.opt.good{border:2px solid var(--ok)}
+.opt.bad{border:2px solid var(--red)}
+.opt.pick{background:var(--soft)}
+.opt .tag{display:block;font-size:13px;margin-top:4px;font-weight:600}
+.opt.good .tag{color:var(--ok)}.opt.bad .tag{color:var(--red)}
+.fb{margin-top:16px;border-left:6px solid var(--ink);background:var(--soft);padding:14px 16px}
+.fb.r2{border-color:var(--ok)}.fb.r1{border-color:var(--warn)}.fb.r0{border-color:var(--red)}
+.fb h3{margin-bottom:6px}
+.fb .why{font-size:15px;color:var(--mut);margin:8px 0 0}
+.cost{font-size:13px;color:var(--mut);margin-top:6px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:48px;padding:10px 22px;border:2px solid var(--ink);background:var(--ink);color:var(--bg);font-weight:700;font-stretch:106%}
+.btn:hover{background:var(--red);border-color:var(--red);color:#fff}
+.btn.ghost{background:transparent;color:var(--ink)}
+.btn.ghost:hover{background:var(--ink);color:var(--bg)}
+.btn[disabled]{opacity:.4;cursor:default}
+.row{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px;align-items:center}
+.ctx{margin:12px 0}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:14px;font-variant-numeric:tabular-nums}
+th,td{text-align:left;padding:7px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-weight:700;border-bottom:2px solid var(--ink)}
+td.hot{color:var(--red);font-weight:700}
+.rackwrap{display:grid;grid-template-columns:minmax(0,300px) minmax(0,1fr);gap:16px;align-items:start}
+@media(max-width:600px){.rackwrap{grid-template-columns:minmax(0,1fr)}}
+.rack svg{width:100%;height:auto;display:block}
+.rack .dv{cursor:pointer}
+.rack .dv:focus{outline:none}
+.rack .dv:focus-visible rect.b,.rack .dv.sel rect.b{stroke:var(--red);stroke-width:3}
+.devcard{border:1px solid var(--line);padding:12px;font-size:14px;background:var(--soft)}
+.devcard dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 12px;margin:8px 0 0}
+.devcard dt{color:var(--mut)}.devcard dd{margin:0;font-weight:600;overflow-wrap:anywhere}
+.brief{display:grid;grid-template-columns:minmax(0,1fr);gap:20px}
+.hall{background:var(--soft);margin:-4px 0 4px}
+.hall svg{display:block;width:100%;height:auto}
+.rules{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:16px;margin:4px 0}
+.rules div{border-top:3px solid var(--ink);padding-top:8px;font-size:15px}
+.rules b{display:block;font-stretch:112%;font-size:17px}
+.banner{background:var(--red);color:#fff;padding:12px 16px;font-weight:700;margin-bottom:12px;display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.banner button{background:#fff;color:#000;border:0;padding:8px 14px;font-weight:700;min-height:40px}
+.side{margin-top:22px}
+.log{font-size:13px;color:var(--mut);max-height:240px;overflow:auto;border-top:1px solid var(--line)}
+.log div{padding:5px 0;border-bottom:1px solid var(--line);display:grid;grid-template-columns:44px minmax(0,1fr);gap:8px}
+.log b{color:var(--ink);font-variant-numeric:tabular-nums}
+.grade{display:grid;grid-template-columns:minmax(0,1fr);gap:20px;align-items:end;border-bottom:3px solid var(--ink);padding-bottom:20px}
+@media(min-width:700px){.grade{grid-template-columns:auto minmax(0,1fr)}}
+.big{font-stretch:112%;font-weight:800;font-size:clamp(72px,12vw,128px);line-height:.85;font-variant-numeric:tabular-nums}
+.big.red{color:var(--red)}
+.figs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:20px 0}
+.figs div{border-top:3px solid var(--ink);padding-top:6px}
+.figs b{display:block;font-size:clamp(28px,4vw,40px);font-stretch:112%;font-weight:800;line-height:1}
+.figs span{font-size:13px;color:var(--mut)}
+.bars{display:grid;gap:8px;margin:10px 0 20px}
+.bar{display:grid;grid-template-columns:minmax(0,170px) minmax(0,1fr) 44px;gap:10px;align-items:center;font-size:14px}
+.bar i{height:14px;background:var(--soft);display:block}
+.bar i em{display:block;height:100%;background:var(--ink)}
+.bar i em.lo{background:var(--red)}
+.bar b{text-align:right;font-variant-numeric:tabular-nums}
+.lessons{display:grid;gap:10px;margin:10px 0 20px;padding:0;list-style:none}
+.lessons li{border-left:4px solid var(--red);padding:6px 12px;background:var(--soft);font-size:15px}
+.lessons li.crit{border-color:var(--red);background:light-dark(#ffe9ec,#3a0d14)}
+.lessons small{display:block;color:var(--mut);font-size:13px}
+pre{background:var(--soft);padding:14px;font-size:13px;white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0}
+.about{border-top:3px solid var(--ink)}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:24px;margin-top:20px}
+.cols h3{margin-bottom:6px}
+.cols p{color:var(--mut);font-size:15px}
+.skills{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px;padding:0;list-style:none}
+.skills li{border:1px solid var(--ink);padding:6px 12px;font-size:14px}
+footer.band{background:var(--ink);color:var(--bg);font-size:14px}
+footer a{color:var(--bg)}
+.note{font-size:13px;color:var(--mut)}
+@keyframes blink{50%{opacity:.25}}
+.bl{animation:blink 1.6s steps(2) infinite}
+@media(prefers-reduced-motion:reduce){.bl{animation:none}.meter i em{transition:none}}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mut)}.stack td:empty{display:none}.figs{grid-template-columns:minmax(0,1fr)}.bar{grid-template-columns:minmax(0,1fr) 44px}.bar i{grid-column:1/-1;grid-row:2}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<header class="band">
+  <div class="wrap top">
+    <div>
+      <h1>Technician shift simulator</h1>
+      <p>Work a night shift in data hall DH2: a ticket queue of smart hands, installs, cabling, alarms and a planned change. Every call you make is scored on safety, accuracy and SLA.</p>
+    </div>
+    <div class="stat" id="stat">
+      <div class="clock"><small id="day">Night shift, 19:00 to 07:00</small><span id="clk">19:00</span></div>
+      <div class="meter" id="m-s"><b>100</b><span>Safety</span><i><em style="width:100%"></em></i></div>
+      <div class="meter" id="m-a"><b>–</b><span>Accuracy</span><i><em style="width:0"></em></i></div>
+      <div class="meter" id="m-l"><b>–</b><span>SLA met</span><i><em style="width:0"></em></i></div>
+    </div>
+  </div>
+</header>
+
+<main class="band">
+  <div class="wrap game">
+    <section class="queue" aria-label="Ticket queue">
+      <h2>Ticket queue</h2>
+      <div class="qlist" id="queue"><p class="empty">Start the shift to load the queue.</p></div>
+      <div class="side">
+        <h2>Shift log</h2>
+        <div class="log" id="log"><div><b>18:55</b><span>Handover received from day shift.</span></div></div>
+      </div>
+    </section>
+    <section class="work" id="work" aria-live="polite">
+      <p>Loading the shift…</p>
+    </section>
+  </div>
+</main>
+
+<section class="band about">
+  <div class="wrap">
+    <h2>What the shift covers</h2>
+    <div class="cols">
+      <div><h3>Safe working</h3><p>ESD protection, lock-out tag-out and test-before-touch, two-person lifts, and knowing when switching electrical plant belongs to an authorised person.</p></div>
+      <div><h3>Redundancy first</h3><p>Checking A and B feeds before touching power, PDU loading against the 80% rule, and spotting single-corded kit before a change starts.</p></div>
+      <div><h3>Getting it right</h3><p>Matching serials not labels, port maps and fibre polarity, cooling root causes against ASHRAE limits, chain of custody for failed drives, and ticket notes that stand up to an audit.</p></div>
+      <div><h3>Working the queue</h3><p>Response SLAs start when a ticket lands. P1 alarms jump the queue, and picking low-priority work while a P1 waits costs you.</p></div>
+    </div>
+    <ul class="skills">
+      <li>Smart hands</li><li>Rack and stack</li><li>Structured cabling</li><li>Fibre cross-connects</li><li>Power and PDUs</li><li>UPS and generator</li><li>Cooling and containment</li><li>Physical security</li><li>Change management (MOP, rollback)</li><li>Incident escalation</li><li>DCIM and ticket hygiene</li>
+    </ul>
+  </div>
+</section>
+
+<footer class="band">
+  <div class="wrap">
+    <p>Part of a data centre operations portfolio by Tansin Habib. Companion projects: a <a href="https://tansinhabib26.github.io/datacentre-monitoring-demo/dashboard/">live data hall monitoring dashboard</a> and an <a href="https://github.com/tansinhabib26/datacentre-monitoring-demo/tree/main/iot-sensor">ESP32 MQTT rack sensor</a>. Source on <a href="https://github.com/tansinhabib26/datacentre-monitoring-demo/tree/main/technician-sim">GitHub</a>.</p>
+    <p style="margin:0;opacity:.75">Site, customers, tickets and equipment are fictional training scenarios. Procedures follow common industry practice; always follow your own site's SOPs.</p>
+  </div>
+</footer>
+
+<script>
+{
+const O=(t,r,m,s,f,c)=>({t,r,m,s:s||0,f,c:!!c});
+const M=(t,ok,s,f)=>({t,ok:!!ok,s:s||0,f});
+const PRI={1:'P1 critical',2:'P2 high',3:'P3 normal'};
+
+const T=[
+{id:'VIS-1102',pri:2,cat:'Physical security',cust:'Nimbus Retail',title:'Unlisted vendor engineer at reception',sla:15,arr:0,
+brief:'Security calls: an engineer from Arclight Storage is at reception. They say Nimbus Retail sent them to replace a storage controller tonight. Their name is not on the access list.',
+info:[['Visitor','R. Okafor, Arclight Storage'],['Claims to work for','Nimbus Retail, cage C-04'],['Access list','Not listed'],['Respond within','15 min']],
+steps:[
+{q:'What do you do first?',why:'No name on the access list means no entry. Only the customer’s authorised contacts can approve a visit, through the portal or the agreed process.',
+opts:[O('Check the access list and open tickets, then call Nimbus Retail’s authorised contact to raise an access request',2,8,0,'Right call. You verify, and the customer approves through the proper channel.'),
+O('Let them in under escort and sort the paperwork afterwards',0,3,20,'An escort does not make an unapproved visit legitimate. This is a security breach and would be reported as one.'),
+O('Accept their company badge and printed work order as proof',0,3,15,'Vendor badges and work orders are easy to fake. Approval has to come from the customer.'),
+O('Turn them away and close the ticket',0,2,0,'Safe, but unhelpful. The customer may need this work done; give them the chance to approve it.')]},
+{q:'Nimbus approves the visit in the portal. Before the engineer enters the data hall, which of these apply?',kind:'multi',m:8,why:'ID, badge, sign-in log, escort and media control are the core of data centre physical security.',
+opts:[M('Check government photo ID against the approved request',1,10,'ID must match the name on the approval.'),
+M('Issue a visitor badge and log the sign-in time',1,0,'The visitor log is the audit trail.'),
+M('Log the equipment and media they bring in, with serial numbers',1,0,'So you can confirm the same items leave, and nothing else.'),
+M('Escort through each door one person at a time, no tailgating',1,10,'Everyone badges or is escorted through the mantrap individually.'),
+M('Lend them your access card so they can move freely',0,25,'Never share credentials. It is a dismissal-level offence at most sites.'),
+M('Allow photos of the hall if they keep them private',0,10,'Photography in the hall is normally banned without written approval.')]},
+{q:'Mid-visit, the engineer needs a part from their van. You are needed on another job.',why:'Visitors are escorted at all times. If you must leave, hand over the escort and log it.',
+opts:[O('Hand the escort to a badged colleague and log the handover, or walk them out and back yourself',2,6,0,'Correct. The escort is continuous.'),
+O('Wedge the door open so they can get back in',0,2,20,'A propped door defeats access control and, on containment doors, airflow too.'),
+O('Leave them in the Nimbus cage; they only touch Nimbus kit',0,2,15,'An unescorted visitor in a shared hall can reach other customers’ racks.')]},
+{q:'The work is finished. How do you close the visit?',why:'Sign-out checks close the audit trail that sign-in opened.',
+opts:[O('Check what leaves matches what came in, plus any customer-approved removals, then collect the badge and log sign-out',2,5,0,'That closes the loop.'),
+O('Walk them to reception and say goodnight',0,2,10,'Badge not returned and items not checked, so the record is incomplete.')]}
+]},
+
+{id:'INC-48211',pri:2,cat:'Smart hands',cust:'Nimbus Retail',title:'Replace failed disk in database server',sla:60,arr:0,
+brief:'Customer request: replace the failed drive in bay 3 of NR-DB-07. Replacement drive is in goods-in.',
+info:[['Server','NR-DB-07'],['Location','R04, U22'],['Serial','CZ2934XK1P'],['Asset tag','A-20417'],['Drive','Bay 3, 1.92 TB SAS SSD'],['Part number','MZ-ILT1T9']],
+steps:[
+{q:'Before you head to the rack, which checks belong in your prep?',kind:'multi',m:8,why:'Confirm the customer is ready, check the part, and protect the hardware before you touch anything.',
+opts:[M('Confirm with the customer that the array is degraded, not rebuilding, and bay 3 is safe to pull',1,10,'Pulling a drive during a rebuild can lose the array.'),
+M('Collect the replacement and check the part number matches the failed drive',1,0,'Wrong capacity or firmware family will not join the array.'),
+M('Take an ESD wrist strap and ground it to the rack frame',1,10,'Static you cannot feel can still damage electronics.'),
+M('Update the ticket: work started, ETA',1,0,'The customer can see someone is on it.'),
+M('Power the server down first to be safe',0,15,'Hot-swap bays exist so the server stays up. Powering down is an outage the customer did not approve.')]},
+{q:'Find NR-DB-07 in rack R04. Tap a device to read its tags, then confirm.',kind:'rack',rack:'R04',m:6,s:25,why:'Match the serial number on the ticket, not a hostname label. Labels go stale; serials don’t.',
+devs:[{u:41,h:1,n:'PP-R04-A',d:'Patch panel'},{u:40,h:1,n:'SW-R04-01',d:'Top-of-rack switch',sn:'FDO2418Q0LK',led:'g'},
+{u:30,h:2,n:'NR-APP-03',d:'1U/2U server',tag:'A-20398',sn:'CZ2934XK0M',led:'g',lab:'NR-APP-03'},
+{u:24,h:2,n:'NR-DB-07',d:'2U server',tag:'A-20418',sn:'CZ2934XK1R',led:'g',lab:'NR-DB-07'},
+{u:22,h:2,n:'Unlabelled',d:'2U server',tag:'A-20417',sn:'CZ2934XK1P',led:'a',lab:'(front label missing)',ok:1},
+{u:20,h:2,n:'NR-DB-06',d:'2U server',tag:'A-20416',sn:'CZ2934XK1N',led:'g',lab:'NR-DB-06'},
+{u:8,h:4,n:'NR-JBOD-01',d:'Disk shelf',tag:'A-20402',sn:'SGH81204RT',led:'g',lab:'NR-JBOD-01'}],
+good:'Serial CZ2934XK1P and asset A-20417 match the ticket, it sits at U22, and bay 3 shows amber. The NR-DB-07 label on U24 is stale; you note it so the labels get fixed.',
+bad:'That serial does not match the ticket. The front label is wrong or missing, and pulling a disk here would hit a healthy server.'},
+{q:'At the server, bay 3 shows a solid amber fault LED. Bay 4 blinks green with activity.',why:'Swap only the drive the customer and the fault LED both point to, then confirm the rebuild starts.',
+opts:[O('Release bay 3, wait about 30 seconds, fit the new drive in the same bay and check the LED moves to rebuild',2,12,0,'Textbook hot-swap.'),
+O('Reseat bay 3 first to see if the fault clears',1,8,0,'Sometimes useful, but the customer asked for a replacement. Ask before improvising.'),
+O('Pull bays 3 and 4 to compare them',0,10,25,'With one drive already failed, pulling a second can take the whole array down. That is a customer outage.')]},
+{q:'What goes in the ticket?',why:'Ticket notes are evidence. Someone reading them later should know exactly what was done, where, and what is next.',
+opts:[O('Replaced bay 3 in NR-DB-07 (R04 U22, S/N CZ2934XK1P). Old and new drive serials, LED shows rebuild, customer to confirm in OS. Old drive in secure media bin. Stale label on U24 reported.',2,5,0,'Clear, specific and auditable.'),
+O('Disk swapped, all good.',0,2,0,'Which disk, which server, what serials, what next? This note helps nobody.'),
+O('Replaced disk in NR-DB-07, please check.',1,3,0,'Better, but no serials, no location and no word on the old drive.')]},
+{q:'What happens to the failed drive?',why:'A failed drive still holds customer data. It stays on site under chain of custody until destroyed or released as the customer instructs.',
+opts:[O('Log its serial and lock it in the secure media bin for destruction, per the customer’s data policy',2,4,0,'Chain of custody kept.'),
+O('Put it in the RMA box for the vendor',0,3,15,'Only if the customer has approved returning drives. Data would leave site.'),
+O('Drop it in the e-waste bin',0,2,20,'A data breach waiting to happen.')]}
+]},
+
+{id:'INC-48230',pri:2,cat:'Power and redundancy',cust:'Nimbus Retail',title:'PSU failure alert on storage array',sla:60,arr:{after:1},
+brief:'Monitoring raised a PSU 2 failure on storage array NR-SAN-01. PSU 1 reports OK. A spare PSU is in stores, bin S-14.',
+info:[['Device','NR-SAN-01'],['Location','R06, U8 to U11'],['Alert','PSU 2 failed, PSU 1 OK'],['Spare','Stores bin S-14']],
+steps:[
+{q:'What is your first check?',why:'Before touching power on a live device, prove the remaining path is healthy. If you get it wrong, the device has nothing left.',
+opts:[O('Confirm PSU 1 is healthy and fed from the other side, and that the PSUs are hot-swappable',2,6,0,'Redundancy first.'),
+O('Pull the failed PSU straight away; monitoring says it is dead',1,4,5,'Probably fine, but you have not confirmed the surviving feed.'),
+O('Power cycle the array to clear the alert',0,4,25,'That drops the customer’s storage. Never.')]},
+{q:'Your PDU readings in R06 look like this. What do you conclude?',why:'One device alarming can be a symptom. Look one level up: outlets, banks and breakers.',
+ctx:'<div class="scroll"><table class="stack"><thead><tr><th>PDU</th><th>Bank</th><th>Outlets</th><th>Current</th><th>Breaker</th></tr></thead><tbody><tr><td>R06-A</td><td>1</td><td>1 to 8</td><td>5.8 A</td><td>16 A, on</td></tr><tr><td>R06-A</td><td>2</td><td>9 to 16</td><td>7.1 A</td><td>16 A, on</td></tr><tr><td>R06-B</td><td>1</td><td>1 to 8</td><td>5.6 A</td><td>16 A, on</td></tr><tr><td>R06-B</td><td>2</td><td>9 to 16</td><td class="hot">0.0 A</td><td class="hot">16 A, tripped</td></tr></tbody></table></div><p class="note">NR-SAN-01 PSU 2 is cabled to R06-B outlet 14. Three other devices also use R06-B bank 2.</p>',
+opts:[O('The PSU is probably fine. Bank 2 on PDU B has tripped, so four devices are now single-fed. Report it to the shift lead and facilities before resetting anything',2,8,0,'Spot on. This is a loss of redundancy on four devices, not one bad PSU.'),
+O('Reset the bank 2 breaker straight away to restore B power',0,4,15,'A breaker trips for a reason. Reset it blind and it can trip again, or worse, take a fault onto the feed.'),
+O('Replace the PSU as the ticket says',0,20,0,'You would swap a good part and leave four devices running on one feed.')]},
+{q:'Facilities finds bank 2 was drawing 17.8 A on a 16 A breaker since last week’s installs. What is the fix?',why:'Keep each bank under 80% of its breaker rating, and make sure either PDU can carry the whole rack if the other side fails.',
+opts:[O('Raise a change: with customer approval, move loads to balance the banks under 80%, then the authorised person resets the breaker and you verify',2,20,0,'Fixes the root cause, not just the symptom.'),
+O('Reset the breaker and keep an eye on it',0,4,10,'It will trip again under the same load.'),
+O('Move all four devices to PDU A for now',0,10,10,'That puts PDU A over its limit and leaves no redundancy at all.')]},
+{q:'How do you update the customer?',why:'Customers need to know when their redundancy was lost, for how long, why, and what was done.',
+opts:[O('Four devices ran single-fed from the breaker trip until the fix. Cause: bank 2 overload after recent installs. Action: loads rebalanced under change, B feed restored and verified. No outage.',2,5,0,'Honest, specific, and it gives them what they need for their own records.'),
+O('PSU alert resolved.',0,2,0,'Misleading. The PSU was never the problem.')]}
+]},
+
+{id:'INST-7731',pri:3,cat:'Rack and stack',cust:'Kestrel Analytics',title:'Install two 2U servers in customer cage',sla:240,arr:0,
+brief:'Install two Helix HX-240 servers for Kestrel Analytics, racked together. Each has dual 800 W PSUs, measured draw about 520 W, and weighs 29 kg.',
+info:[['Servers','2 x Helix HX-240, 2U'],['Draw','About 520 W each'],['Weight','29 kg each'],['Rack contract','5.0 kW per rack, A+B feeds'],['PDUs','16 A per side']],
+steps:[
+{q:'Which rack do both servers go in?',why:'Check three budgets before racking: contracted power, contiguous U space, and weight. Then confirm both feeds.',
+ctx:'<div class="scroll"><table class="stack"><thead><tr><th>Rack</th><th>Power used</th><th>After install</th><th>Free U (contiguous)</th><th>Load / rating</th></tr></thead><tbody><tr><td>R01</td><td>4.3 kW</td><td class="hot">5.34 kW</td><td>8 (U30 to 37)</td><td>540 / 1000 kg</td></tr><tr><td>R02</td><td>2.6 kW</td><td>3.64 kW</td><td class="hot">3 (U18 to 20)</td><td>480 / 1000 kg</td></tr><tr><td>R05</td><td>2.9 kW</td><td>3.94 kW</td><td>6 (U12 to 17)</td><td>610 / 1000 kg</td></tr></tbody></table></div>',
+opts:[O('R05: under 5 kW after install, 6U free in one block, and weight is fine',2,6,0,'Correct on all three budgets.'),
+O('R01: most free space',0,6,10,'5.34 kW breaks the 5 kW contract, and the customer gets billed or throttled.'),
+O('One in R02 and one in R05',1,10,0,'It fits, but the customer asked for them together. Check before splitting a cluster.')]},
+{q:'Each server weighs 29 kg. How do you rack them?',why:'Anything over about 20 kg is a two-person lift or a server lift. Load from the bottom up to keep the rack stable.',
+opts:[O('Fit the rails first, then a two-person lift (or the server lift), lower server at U12 first',2,25,0,'Safe for you and the rack.'),
+O('Lift it in yourself, it is only two servers',0,15,15,'29 kg at shoulder height is how backs get injured.'),
+O('Rack the top one first so the cables are easier',0,25,5,'Top-heavy racks tip, especially with rails extended.')]},
+{q:'How do you cable power?',why:'Dual PSUs only give redundancy when each one goes to a different feed.',
+opts:[O('PSU 1 to PDU A, PSU 2 to PDU B, labelled cords, dressed away from the exhaust',2,10,0,'True A/B redundancy.'),
+O('Both PSUs to PDU A; the B side outlets are awkward to reach',0,8,15,'One feed failing now takes the server down. That defeats the dual PSUs.'),
+O('Use whichever outlets are free on either PDU',1,8,5,'Might work out, but check: random cabling often lands both PSUs on one side.')]},
+{q:'After power-on, R05 reads 6.1 A on PDU A and 5.8 A on PDU B (16 A breakers). Is the rack still redundant?',why:'If one side fails, the other carries everything. So A plus B must stay under 80% of one side: 12.8 A on a 16 A breaker.',
+opts:[O('Yes: the combined 11.9 A fits on one side under the 12.8 A (80%) limit',2,3,0,'You know the rule that actually matters.'),
+O('Yes: each side is under half its rating',1,3,0,'Right answer, half-right reasoning. The test is the combined load on one side.'),
+O('No: two PDUs at 6 A each is too much',0,3,0,'It is fine; check the combined figure against 80% of one breaker.')]},
+{q:'What closes the install?',why:'If DCIM does not match the floor, the next technician walks into the wrong rack.',
+opts:[O('Label front and rear, update DCIM with U position, serials and PDU outlets, and send photos to the customer',2,12,0,'Done properly.'),
+O('Close the ticket; the customer will configure them',0,2,0,'Undocumented kit becomes tomorrow’s mystery server.')]}
+]},
+
+{id:'XC-5520',pri:3,cat:'Fibre and cabling',cust:'Kestrel Analytics',title:'New fibre cross-connect from meet-me room',sla:240,arr:0,
+brief:'Cross-connect order: patch carrier circuit at MMR-P03 port 17 to Kestrel’s panel PP-R05-A port 05. 10G LR, single-mode, LC duplex.',
+info:[['Order','XC-5520'],['A end','MMR-P03 port 17'],['Z end','PP-R05-A port 05'],['Service','10G LR, single-mode'],['Connector','LC duplex']],
+steps:[
+{q:'Which patch lead do you take?',why:'10G LR means single-mode. Single-mode is OS2, normally yellow. Multimode (aqua OM3/OM4) will not carry it.',
+opts:[O('OS2 single-mode, LC to LC duplex (yellow)',2,5,0,'Right media, right connectors.'),
+O('OM4 multimode, LC to LC (aqua)',0,15,0,'Wrong core size for LR optics. You would get no link or huge loss.'),
+O('Cat6A copper',0,10,0,'This is a fibre circuit.')]},
+{q:'At PP-R05-A, the port map says port 05 is free, but there is a cable already plugged into it.',why:'Never unplug an unknown cable. Trace it, record the mismatch, and confirm the port with the customer or NOC.',
+ctx:'<div class="scroll"><table class="stack"><thead><tr><th>Port</th><th>Port map says</th><th>On the panel</th></tr></thead><tbody><tr><td>04</td><td>XC-5418, in use</td><td>Patched</td></tr><tr><td>05</td><td>Free, reserved XC-5520</td><td class="hot">Patched, no label</td></tr><tr><td>06</td><td>Free</td><td>Empty</td></tr></tbody></table></div>',
+opts:[O('Leave it, trace where it goes, log the mismatch and ask the customer which port to use',2,15,0,'That unlabelled cable could be a live circuit. Good instinct.'),
+O('Unplug it; the port map says the port is free',0,3,25,'If that cable is carrying traffic, you have just caused an outage.'),
+O('Use port 06 and say nothing',0,5,0,'Now the records are wrong twice.')]},
+{q:'The customer confirms port 06. Before you connect the fibre, you…',why:'Dirty connectors are the most common cause of fibre faults. Inspect, clean, inspect again.',
+opts:[O('Inspect both end faces with a fibre scope, clean with a one-click cleaner, inspect again',2,6,0,'Industry best practice.'),
+O('Blow on the connectors to clear dust',0,2,0,'Breath leaves moisture and oils on the end face.'),
+O('Plug straight in; it is a new cable',0,1,0,'New leads ship with dust inside the caps.')]},
+{q:'Patched end to end, but the customer’s switch sees no link. A light meter at their end reads −40 dBm (no light).',why:'No light at all on a fresh duplex patch usually means Tx and Rx are crossed. Flip polarity at one end and retest.',
+opts:[O('Swap the polarity (A/B) at one end and retest',2,6,0,'Light now reads −4.1 dBm and the link comes up.'),
+O('Order a new optic for the switch',0,20,0,'Wait for a part you probably don’t need.'),
+O('Tell the carrier their circuit is down',1,10,0,'Possible, but check your own patch first.')]},
+{q:'Link is up at −4.1 dBm. What closes the job?',why:'A labelled cable with a recorded light level saves hours on the next fault.',
+opts:[O('Label both ends with XC-5520 and far-end port, update the port map, close with the light reading and the port 05 discrepancy',2,8,0,'Complete.'),
+O('Close the ticket: link is up',0,2,0,'No labels, and the port 05 mystery stays hidden.')]}
+]},
+
+{id:'ALM-9014',pri:1,cat:'Cooling',cust:'Hall DH2',title:'High inlet temperature on R07',sla:15,arr:{after:2},
+brief:'BMS alarm: R07 cold-aisle inlet (top sensor) at 31.4 °C and rising 0.3 °C per minute. High alarm threshold 27 °C (ASHRAE recommended range 18 to 27 °C).',
+info:[['Sensor','R07 cold aisle, top'],['Reading','31.4 °C, rising'],['Threshold','27 °C'],['CRAC-2','Running, supply 18 °C']],
+steps:[
+{q:'What do you do first?',why:'Acknowledge, tell your lead, and confirm with your own eyes and a second reading. Then find the cause.',
+opts:[O('Acknowledge the alarm, tell the shift lead, and go and check with a handheld thermometer',2,4,0,'Fast and verified.'),
+O('Wait 15 minutes to see whether it settles',0,15,10,'At 0.3 °C a minute it will be near 36 °C by then.'),
+O('Call the customer and ask them to shut servers down',0,5,0,'Far too early. Find the cause first.')]},
+{q:'In the aisle you find the following. Which actions do you take now?',kind:'multi',m:10,why:'Hot spots usually come from recirculation: open containment, missing blanking panels, or blocked airflow. Fix the airflow, don’t fight it.',
+ctx:'<ul><li>The cold-aisle containment door is propped open with an empty cable box.</li><li>R07 U30 to U33 are empty with no blanking panels, so hot exhaust is curling back to the front.</li><li>A floor tile in front of R07 has a box of cable ties on it.</li></ul>',
+opts:[M('Remove the box and close the containment door',1,0,'Restores separation of hot and cold air.'),
+M('Fit blanking panels in R07 U30 to U33',1,0,'Stops hot air recirculating through the gap.'),
+M('Clear the perforated floor tile in front of R07',1,0,'Lets cold air reach the rack.'),
+M('Lift extra floor tiles in the hot aisle to cool it down',0,10,'Sends cold air where it does no good and opens a trip hazard.'),
+M('Prop the hot-aisle door open to let heat out',0,10,'Breaks containment further and mixes the air.'),
+M('Point a portable fan at the rack front',0,5,'A sticking plaster that hides the real problem.')]},
+{q:'Ten minutes later the inlet reads 26.1 °C and is falling. Now what?',why:'Close an alarm on evidence, not hope. Record the root cause so it does not happen again.',
+opts:[O('Keep monitoring until it is stable under threshold, then log the root cause, raise a problem record for the missing blanks and the propped door, and notify the customer if their SLA limit was breached',2,10,0,'Closes the loop properly.'),
+O('Clear the alarm; it is under 27 °C',1,2,0,'It might bounce back. Watch the trend first, and record why it happened.')]}
+]},
+
+{id:'ALM-9031',pri:1,cat:'Critical power',cust:'Hall DH2',title:'Mains failure, UPS on battery',sla:15,arr:{after:4},
+brief:'BMS: utility mains failure. UPS-A and UPS-B on battery. GEN-1 starting. You are the technician on the floor; the facilities authorised person (AP) is on call.',
+info:[['Event','Utility mains failure'],['UPS-A','On battery'],['UPS-B','On battery'],['GEN-1','Starting']],
+steps:[
+{q:'What do you do in the first minute?',why:'Follow the emergency operating procedure. Watch, report and escalate. Only authorised people switch electrical plant.',
+opts:[O('Open the EOP, confirm on the BMS that GEN-1 has started and the ATS has transferred, and call the shift lead and facilities AP',2,3,0,'Exactly the technician’s role.'),
+O('Run to the switch room and close the ATS by hand',0,5,25,'Operating switchgear without authorisation can kill you and drop the site.',true),
+O('Start shutting down customer servers',0,5,10,'There is runtime and a generator. Shutting down customer kit is not your call.')]},
+{q:'Forty seconds in, the BMS shows this. What now?',why:'Know your loads: dual-corded kit rides through on A, single-corded kit on B does not. Get the facts to the AP fast.',
+ctx:'<div class="scroll"><table class="stack"><thead><tr><th>Plant</th><th>Status</th></tr></thead><tbody><tr><td>GEN-1</td><td>Running, 400 V, 50 Hz</td></tr><tr><td>ATS-1</td><td>Transferred to generator</td></tr><tr><td>UPS-A</td><td>On generator, batteries charging, 94%</td></tr><tr><td>UPS-B</td><td class="hot">Still on battery, 71%, about 6 min left. Alarm: input breaker open</td></tr></tbody></table></div>',
+opts:[O('Tell the AP right away: UPS-B input breaker open, about 6 minutes left. Then pull the list of single-corded B-side devices so customers can be warned',2,4,0,'Clear report, and you prepare for the impact.'),
+O('Close the UPS-B input breaker yourself',0,3,25,'Switching UPS breakers is AP work, under a permit or their instruction.',true),
+O('Nothing to do; the A side is fine',0,2,10,'Single-corded kit on B goes down in 6 minutes. Someone needs to know now.')]},
+{q:'UPS-B runs out and the B feed drops. The AP restores it through bypass 12 minutes later. What is your job now?',why:'After any power event, walk the floor. Monitoring can’t see a breaker that tripped on restart.',
+opts:[O('Walk every rack: B-side PDUs back on, tripped breakers, devices that did not restart, single-corded kit. Log a timeline and update affected customers',2,25,0,'This is where technicians earn their keep.'),
+O('Go back to your queue; facilities have it',0,2,10,'Devices that failed to come back will sit dead until a customer notices.')]}
+]},
+
+{id:'CHG-2291',pri:3,cat:'Change management',cust:'Hall DH2',title:'Planned change: replace B-side PDU in R03',sla:300,arr:0,
+brief:'Approved change, window 19:00 to 05:00. MOP: 1) verify all R03 devices are dual-corded and A-side healthy; 2) isolate PDU-B at RPP-B breaker 14 with LOTO; 3) swap the PDU; 4) re-energise and verify; 5) restore cords. Rollback: refit the old PDU.',
+info:[['Change','CHG-2291, approved'],['Rack','R03'],['Isolation','RPP-B breaker 14'],['Window','19:00 to 05:00'],['Rollback','Refit old PDU']],
+steps:[
+{q:'Pre-checks find six dual-corded servers and a KVM console with one PSU, plugged into PDU-B. What do you do?',why:'A MOP pre-check exists to catch exactly this. Stop, tell the change owner, and record the deviation.',
+opts:[O('Pause. Ask the change owner whether to move the KVM to PDU-A (after checking A has capacity) or accept the KVM outage, and record the decision',2,10,0,'Changes go to plan, or the plan is changed by the owner.'),
+O('Carry on; it is only a KVM',0,3,10,'An unapproved outage is still an outage, and the KVM may be someone’s only out-of-band access.'),
+O('Move it to PDU-A yourself and carry on',1,5,0,'Probably sensible, but it is a deviation from the MOP. Get it approved and recorded.')]},
+{q:'How is PDU-B isolated?',why:'Lock-out tag-out, then prove dead: test the tester on a known live source, test the circuit, test the tester again.',
+opts:[O('The AP switches off breaker 14 and fits their lock and tag; you prove dead with an approved tester before touching anything',2,15,0,'LOTO and test-before-touch, done right.'),
+O('Unplug the PDU’s commando plug while it is live',0,5,20,'Breaking load on a live connector can arc. Isolate upstream.',true),
+O('Switch breaker 14 off; a lock is overkill for ten minutes',0,5,20,'Without a lock, anyone can switch it back on while your hands are in the rack.',true)]},
+{q:'The new PDU is fitted and energised, but every outlet reads 0 V and the display says "input phase L2 fault". The window closes in 40 minutes.',why:'When a change fails, the rollback plan is the plan. Don’t troubleshoot into the end of the window.',
+opts:[O('Run the rollback: re-isolate, refit the old PDU, restore B feeds, verify every device is dual-fed, tell the change owner',2,30,0,'Clean, controlled rollback.'),
+O('Keep troubleshooting; you might crack it',0,45,10,'Overrunning a window with the rack single-fed is how changes become incidents.'),
+O('Leave the rack on A only and finish in the morning',0,5,15,'Leaves a customer rack with no redundancy overnight, outside any approval.')]},
+{q:'How do you close the change?',why:'A rolled-back change is a valid outcome, as long as the record is honest.',
+opts:[O('Status: rolled back. Reason, timings, devices verified dual-fed, faulty PDU quarantined for RMA, follow-up change requested',2,6,0,'Exactly what a CAB wants to read.'),
+O('Mark it successful; everything is back to normal',0,2,10,'That is falsifying a change record.')]}
+]}
+];
+
+const CATS=[...new Set(T.map(t=>t.cat))];
+const KEY='dcshift-v1';
+const fresh=()=>({started:false,ended:false,clock:0,tk:{},cur:null,log:[],earned:0,possible:0,safety:0,crit:[],lessons:[],prio:[],cat:{},alert:null});
+let S=fresh();
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const hm=m=>{const t=(19*60+Math.round(m))%1440;return String(Math.floor(t/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0')};
+const byId=id=>T.find(t=>t.id===id);
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
+const log=(txt)=>{S.log.unshift({t:S.clock,txt})};
+const closedCount=()=>Object.values(S.tk).filter(x=>x.st==='done').length;
+
+function arrive(){
+  for(const t of T){
+    const k=S.tk[t.id];
+    if(k.st!=='hidden')continue;
+    if(t.arr.after!==undefined&&closedCount()>=t.arr.after){
+      k.st='queued';k.arr=S.clock;
+      log((t.pri===1?'P1 raised: ':'New ticket: ')+t.id+' '+t.title);
+      if(t.pri===1||!S.alert)S.alert=t.id;
+    }
+  }
+}
+function start(){
+  S=fresh();S.started=true;
+  for(const t of T)S.tk[t.id]={st:t.arr===0?'queued':'hidden',arr:0,begin:null,end:null,earned:0,possible:0};
+  log('Shift started. Queue: '+T.filter(t=>t.arr===0).length+' tickets.');
+  save();render();
+}
+function openTicket(id){
+  if(S.cur||!S.started||S.ended)return;
+  const t=byId(id),k=S.tk[id];
+  if(k.st!=='queued')return;
+  const higher=T.filter(x=>S.tk[x.id].st==='queued'&&x.pri<t.pri);
+  if(higher.length){
+    S.prio.push({id,over:higher.map(h=>h.id)});
+    S.possible+=2;
+    S.lessons.push({id,q:'Prioritisation',why:'You started '+t.id+' (P'+t.pri+') while '+higher.map(h=>h.id+' (P'+h.pri+')').join(', ')+' waited. Higher-priority tickets come first unless your lead says otherwise.'});
+  }
+  S.clock+=3;k.st='active';k.begin=S.clock;
+  if(S.alert===id)S.alert=null;
+  S.cur={id,step:0,sel:null,ans:null};
+  log('Started '+id+(S.clock-k.arr>t.sla?' (response SLA missed)':''));
+  save();render();
+  setTimeout(()=>{const w=$('work');if(w&&innerWidth<900)w.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'})},30);
+}
+function score(step,sel){
+  let r=0,s=0,m=step.m||5,crit=false,detail=null;
+  if(!step.kind||step.kind==='one'){
+    const o=step.opts[sel];r=o.r;s=o.s;m=o.m;crit=o.c;
+  }else if(step.kind==='multi'){
+    const C=step.opts.filter(o=>o.ok).length;let hit=0,wrong=0;
+    step.opts.forEach((o,i)=>{const p=sel.includes(i);if(o.ok&&p)hit++;if(!o.ok&&p){wrong++;s+=o.s}if(o.ok&&!p)s+=o.s});
+    r=Math.max(0,2*(hit-wrong)/C);detail={hit,wrong,C};
+    m+= (C-hit)*2+wrong*2;
+  }else if(step.kind==='rack'){
+    const ok=step.devs[sel].ok;r=ok?2:0;s=ok?0:step.s;m=ok?step.m:step.m+8;
+  }
+  return {r:Math.round(r*100)/100,s,m,crit,detail};
+}
+function answer(){
+  const c=S.cur,t=byId(c.id),st=t.steps[c.step],k=S.tk[c.id];
+  if(c.ans)return;
+  if(c.sel===null||(Array.isArray(c.sel)&&!c.sel.length))return;
+  const res=score(st,c.sel);
+  c.ans={sel:c.sel,...res};
+  S.earned+=res.r;S.possible+=2;k.earned+=res.r;k.possible+=2;
+  S.safety+=res.s;S.clock+=res.m;
+  const cc=S.cat[t.cat]||(S.cat[t.cat]={e:0,p:0});cc.e+=res.r;cc.p+=2;
+  if(res.crit)S.crit.push({id:t.id,q:st.q,why:st.why});
+  if(res.r<2)S.lessons.push({id:t.id,q:st.q,why:st.why,crit:res.crit});
+  save();render();
+}
+function next(){
+  const c=S.cur,t=byId(c.id);
+  if(!c.ans)return;
+  if(c.step<t.steps.length-1){c.step++;c.sel=null;c.ans=null}
+  else{
+    const k=S.tk[c.id];k.st='done';k.end=S.clock;
+    log('Closed '+c.id+' ('+Math.round(100*k.earned/k.possible)+'% accuracy)');
+    S.cur=null;arrive();
+  }
+  save();render();
+}
+function endShift(){
+  S.ended=true;S.cur=null;log('Shift ended. Handover written.');save();render();
+  scrollTo({top:$('work').getBoundingClientRect().top+scrollY-12,behavior:'auto'});
+}
+function stats(){
+  const acc=S.possible?Math.round(100*S.earned/S.possible):null;
+  const safety=Math.max(0,100-S.safety);
+  const arrived=T.filter(t=>S.tk[t.id]&&S.tk[t.id].st!=='hidden');
+  const judged=arrived.filter(t=>{const k=S.tk[t.id];return k.begin!==null||S.ended||S.clock-k.arr>t.sla});
+  const met=judged.filter(t=>{const k=S.tk[t.id];return k.begin!==null&&k.begin-k.arr<=t.sla}).length;
+  const sla=judged.length?Math.round(100*met/judged.length):null;
+  let overall=Math.round(.4*safety+.35*(acc??0)+.25*(sla??0));
+  if(S.crit.length)overall=Math.min(overall,59);
+  return {acc,safety,sla,met,judged:judged.length,overall};
+}
+
+function meters(){
+  const s=stats();
+  const set=(id,v)=>{const el=$(id);el.querySelector('b').textContent=v===null?'–':v+'%';el.querySelector('em').style.width=(v??0)+'%';el.classList.toggle('low',v!==null&&v<70)};
+  set('m-s',s.safety);set('m-a',s.acc);set('m-l',s.sla);
+  $('clk').textContent=hm(S.clock);
+  $('day').textContent=S.ended?'Shift complete':S.started?'Night shift, hall DH2':'Night shift, 19:00 to 07:00';
+}
+function renderQueue(){
+  const q=$('queue');
+  if(!S.started){q.innerHTML='<p class="empty">Start the shift to load the queue.</p>';return}
+  const vis=T.filter(t=>S.tk[t.id].st!=='hidden');
+  const order={active:0,queued:1,done:2};
+  vis.sort((a,b)=>order[S.tk[a.id].st]-order[S.tk[b.id].st]||a.pri-b.pri||(S.tk[a.id].arr+a.sla)-(S.tk[b.id].arr+b.sla));
+  q.innerHTML=vis.map(t=>{
+    const k=S.tk[t.id],due=k.arr+t.sla;
+    let m='';
+    if(k.st==='queued'){const left=due-S.clock;m=left<0?'<span class="late">Response overdue by '+(-left)+' min</span>':'<span>Respond by '+hm(due)+' ('+left+' min)</span>'}
+    else if(k.st==='active')m='<span>In progress</span>';
+    else{const ok=k.begin-k.arr<=t.sla;m='<span class="'+(ok?'met':'late')+'">'+(ok?'SLA met':'SLA missed')+'</span><span>'+Math.round(100*k.earned/k.possible)+'% accuracy</span>'}
+    const dis=k.st==='done'||(S.cur&&S.cur.id!==t.id)||S.ended;
+    return '<button class="tk '+(k.st==='active'?'cur ':'')+(k.st==='done'?'done':'')+'" data-open="'+t.id+'"'+(dis?' aria-disabled="true"':'')+'><span class="pri p'+t.pri+'">P'+t.pri+'</span><span class="t">'+esc(t.title)+'</span><span class="m"><span>'+t.id+' · '+esc(t.cat)+'</span>'+m+'</span></button>';
+  }).join('')||'<p class="empty">Queue empty.</p>';
+}
+function renderLog(){
+  $('log').innerHTML=(S.log.length?S.log:[{t:-5,txt:'Handover received from day shift.'}]).map(l=>'<div><b>'+hm(l.t)+'</b><span>'+esc(l.txt)+'</span></div>').join('');
+}
+
+function hallSVG(){
+  const W=880,H=300,racks=8,rw=86,gap=16,x0=(W-(racks*rw+(racks-1)*gap))/2;
+  let g='';
+  for(let r=0;r<racks;r++){
+    const x=x0+r*(rw+gap),alert=r===6;
+    g+='<g><rect x="'+(x+6)+'" y="252" width="'+rw+'" height="10" fill="#000" opacity=".18"/>';
+    g+='<rect x="'+x+'" y="44" width="'+rw+'" height="208" rx="3" fill="var(--rack)"/>';
+    g+='<rect x="'+(x+rw-6)+'" y="44" width="6" height="208" fill="#000" opacity=".25"/>';
+    g+='<rect x="'+x+'" y="44" width="'+rw+'" height="3" fill="#fff" opacity=".18"/>';
+    let y=52,i=0;
+    while(y<240){
+      const h=((r*7+i*3)%5===0)?18:9,empty=((r*5+i*11)%9===0);
+      if(!empty){
+        g+='<rect x="'+(x+8)+'" y="'+y+'" width="'+(rw-16)+'" height="'+(h-2)+'" fill="var(--dev)"/>';
+        g+='<rect x="'+(x+8)+'" y="'+y+'" width="'+(rw-16)+'" height="1" fill="#fff" opacity=".12"/>';
+        const amber=alert&&i===4,c=amber?'#ff4258':((r+i)%6===0?'#3aa0ff':'#3ccf8e');
+        g+='<circle cx="'+(x+14)+'" cy="'+(y+h/2-1)+'" r="1.8" fill="'+c+'"'+(amber||(r+i)%4===0?' class="bl"':'')+'/>';
+        g+='<rect x="'+(x+rw-26)+'" y="'+(y+h/2-2)+'" width="12" height="2" fill="#000" opacity=".5"/>';
+      }
+      y+=h;i++;
+    }
+    g+='<text x="'+(x+rw/2)+'" y="34" text-anchor="middle" font-size="14" font-weight="700" fill="'+(alert?'var(--red)':'var(--ink)')+'">R0'+(r+1)+'</text>';
+    if(alert)g+='<rect x="'+(x-4)+'" y="40" width="'+(rw+8)+'" height="216" fill="none" stroke="var(--red)" stroke-width="3" stroke-dasharray="6 5"/>';
+    g+='</g>';
+  }
+  let tiles='';for(let x=0;x<W;x+=44)tiles+='<rect x="'+x+'" y="262" width="43" height="38" fill="var(--bg)" opacity=".6"/>';
+  return '<svg viewBox="0 0 '+W+' '+H+'" role="img" aria-label="Row of eight server racks, R01 to R08, with R07 highlighted in red"><rect width="'+W+'" height="'+H+'" fill="var(--soft)"/>'+tiles+g+'</svg>';
+}
+function rackSVG(st,sel){
+  const U=14,top=10,left=34,w=230,H=42*U+top*2;
+  let s='<svg viewBox="0 0 280 '+H+'" role="group" aria-label="Rack '+st.rack+' front elevation"><rect x="'+(left-8)+'" y="'+(top-6)+'" width="'+(w+16)+'" height="'+(42*U+12)+'" fill="var(--rack)" rx="3"/>';
+  for(let u=1;u<=42;u++){const y=top+(42-u)*U;s+='<rect x="'+left+'" y="'+y+'" width="'+w+'" height="'+(U-1)+'" fill="#111" opacity=".55"/>';if(u%2===0||u===1)s+='<text x="'+(left-12)+'" y="'+(y+U-4)+'" font-size="9" text-anchor="end" fill="var(--mut)">'+u+'</text>'}
+  st.devs.forEach((d,i)=>{
+    const y=top+(42-(d.u+d.h-1))*U,h=d.h*U-1,led=d.led==='a'?'#ffb020':'#3ccf8e';
+    s+='<g class="dv'+(sel===i?' sel':'')+'" data-dev="'+i+'" tabindex="0" role="button" aria-label="U'+d.u+' '+esc(d.n)+'"><rect class="b" x="'+left+'" y="'+y+'" width="'+w+'" height="'+h+'" fill="#4a4a4a"/><rect x="'+left+'" y="'+y+'" width="'+w+'" height="1.5" fill="#fff" opacity=".2"/>';
+    if(d.led)s+='<circle cx="'+(left+10)+'" cy="'+(y+h/2)+'" r="3" fill="'+led+'"'+(d.led==='a'?' class="bl"':'')+'/>';
+    s+='<text x="'+(left+22)+'" y="'+(y+h/2+4)+'" font-size="11" fill="#f1f1f1">'+esc(d.lab||d.n)+'</text>';
+    if(d.h>=2)for(let b=0;b<4;b++)s+='<rect x="'+(left+130+b*24)+'" y="'+(y+5)+'" width="20" height="'+(h-10)+'" fill="#333" stroke="#555"/>';
+    s+='</g>';
+  });
+  return s+'</svg>';
+}
+function devCard(d){
+  if(!d)return '<div class="devcard">Tap a device in the rack to read its front label, asset tag and serial number.</div>';
+  return '<div class="devcard"><b>U'+d.u+(d.h>1?' to U'+(d.u+d.h-1):'')+' · '+esc(d.d)+'</b><dl><dt>Front label</dt><dd>'+esc(d.lab||d.n)+'</dd>'+(d.tag?'<dt>Asset tag</dt><dd>'+esc(d.tag)+'</dd>':'')+(d.sn?'<dt>Serial</dt><dd>'+esc(d.sn)+'</dd>':'')+(d.led?'<dt>Status LED</dt><dd>'+(d.led==='a'?'Amber (fault)':'Green')+'</dd>':'')+'</dl></div>';
+}
+
+function renderBrief(){
+  return '<div class="brief"><div class="hall">'+hallSVG()+'</div><div><h2>Your shift, hall DH2</h2><p style="margin-top:10px">You are the technician on nights. Five tickets are waiting, and more will land as the night goes on. Pick what to work next, then make the calls a good technician makes. You can’t see how a decision is scored until you commit.</p></div>'+
+  '<div class="rules"><div><b>Safety</b>Unsafe calls cost points. A serious breach caps your grade, however well the rest goes.</div><div><b>Accuracy</b>Each decision scores 2 for best practice, 1 for acceptable, 0 for wrong.</div><div><b>SLA</b>Each ticket has a response time from when it lands. Every action moves the clock.</div></div>'+
+  '<div class="row"><button class="btn" data-act="start" id="startbtn">Start shift</button><span class="note">Takes about 10 minutes. Progress is saved in this browser.</span></div></div>';
+}
+function renderIdle(){
+  const s=stats(),open=T.filter(t=>S.tk[t.id].st==='queued').length,hidden=T.filter(t=>S.tk[t.id].st==='hidden').length;
+  let h='';
+  if(S.alert){const a=byId(S.alert);h+='<div class="banner"><span>'+(a.pri===1?'P1 raised: ':'New ticket: ')+esc(a.title)+'</span><button data-open="'+a.id+'">Take it</button></div>'}
+  if(open){
+    h+='<h2>Pick your next ticket</h2><p style="margin-top:10px">'+open+' ticket'+(open>1?'s':'')+' in the queue. Response clocks are running; the queue is sorted by priority, then due time.</p>';
+  }else if(hidden){
+    h+='<h2>Queue clear for now</h2><p style="margin-top:10px">Nothing waiting. More work will come in.</p>';
+  }else{
+    h+='<h2>All tickets closed</h2><p style="margin-top:10px">Write your handover and end the shift to see your report.</p>';
+  }
+  h+='<div class="figs"><div><b>'+closedCount()+' of '+T.length+'</b><span>tickets closed</span></div><div><b>'+hm(S.clock)+'</b><span>shift clock</span></div><div><b>'+(s.acc??'–')+(s.acc!==null?'%':'')+'</b><span>accuracy so far</span></div></div>';
+  h+='<div class="row">'+(!open&&!hidden?'<button class="btn" data-act="end">End shift and see report</button>':'<button class="btn ghost" data-act="end">End shift early</button>')+'</div>';
+  return h;
+}
+function renderStep(){
+  const c=S.cur,t=byId(c.id),st=t.steps[c.step],kind=st.kind||'one',a=c.ans;
+  let h='<div class="kick"><span class="pri p'+t.pri+'" style="width:auto;height:auto;padding:0 6px;grid-row:auto;font-size:13px">'+PRI[t.pri]+'</span><b>'+t.id+'</b><span>'+esc(t.cat)+'</span><span>'+esc(t.cust)+'</span></div>';
+  h+='<h2>'+esc(t.title)+'</h2>';
+  if(c.step===0&&!a)h+='<p style="margin-top:10px">'+esc(t.brief)+'</p>';
+  h+='<div class="kv">'+t.info.map(([k,v])=>'<div><span>'+esc(k)+'</span><b>'+esc(v)+'</b></div>').join('')+'</div>';
+  h+='<div class="steps" aria-label="Step '+(c.step+1)+' of '+t.steps.length+'">'+t.steps.map((_,i)=>'<i class="'+(i<c.step||(i===c.step&&a)?'on':i===c.step?'now':'')+'"></i>').join('')+'</div>';
+  h+='<p class="note">Step '+(c.step+1)+' of '+t.steps.length+(kind==='multi'?' · select all that apply':'')+'</p>';
+  h+='<p class="q">'+esc(st.q)+'</p>';
+  if(st.ctx)h+='<div class="ctx">'+st.ctx+'</div>';
+  if(kind==='rack'){
+    const sel=a?a.sel:c.sel;
+    h+='<div class="rackwrap"><div class="rack">'+rackSVG(st,sel)+'</div><div>'+devCard(st.devs[sel])+(a?'':'<div class="row"><button class="btn" data-act="answer"'+(sel===null?' disabled':'')+'>This is the server</button></div>')+'</div></div>';
+  }else{
+    const keys='ABCDEFGH';
+    h+='<div class="opts">'+st.opts.map((o,i)=>{
+      let cls='opt',tag='';
+      if(a){
+        const picked=kind==='multi'?a.sel.includes(i):a.sel===i;
+        const good=kind==='multi'?o.ok:o.r===2;
+        if(kind==='multi'){cls+=good?' good':picked?' bad':'';tag=good?(picked?'Correct to include. ':'Missed. ')+o.f:(picked?'Should not be done. '+o.f:'')}
+        else{if(good)cls+=' good';else if(picked)cls+=o.r===1?' pick':' bad';if(picked||good)tag=(picked?'Your choice. ':'Best practice. ')+(picked?o.f:'')}
+        if(picked)cls+=' pick';
+      }else{
+        const s=kind==='multi'?(c.sel||[]).includes(i):c.sel===i;if(s)cls+=' sel';
+      }
+      return '<button class="'+cls+'" data-opt="'+i+'"'+(a?' disabled':'')+' aria-pressed="'+(a?'false':String(kind==='multi'?(c.sel||[]).includes(i):c.sel===i))+'"><span class="k">'+(kind==='multi'?((a?a.sel:c.sel||[]).includes(i)?'✓':''):keys[i])+'</span><span>'+esc(o.t)+(tag?'<span class="tag">'+esc(tag)+'</span>':'')+'</span></button>';
+    }).join('')+'</div>';
+    if(!a)h+='<div class="row"><button class="btn" data-act="answer"'+((c.sel===null||(Array.isArray(c.sel)&&!c.sel.length))?' disabled':'')+'>Commit</button></div>';
+  }
+  if(a){
+    const lvl=a.r>=1.99?2:a.r>=1?1:0,title=['Wrong call','Partly right','Best practice'][lvl];
+    let body='';
+    if(kind==='rack')body=lvl===2?st.good:st.bad;
+    else if(kind==='multi')body='You got '+a.detail.hit+' of '+a.detail.C+' right'+(a.detail.wrong?', with '+a.detail.wrong+' wrong pick'+(a.detail.wrong>1?'s':''):'')+'.';
+    else body=st.opts[a.sel].f;
+    h+='<div class="fb r'+lvl+'"><h3>'+title+(a.crit?': stop-work event':'')+'</h3><p style="margin:0">'+esc(body)+'</p><p class="why">'+esc(st.why)+'</p><p class="cost">+'+a.m+' min'+(a.s?' · safety −'+a.s:'')+' · '+a.r+' of 2 points</p></div>';
+    h+='<div class="row"><button class="btn" data-act="next" id="nextbtn">'+(c.step<t.steps.length-1?'Next step':'Close ticket')+'</button></div>';
+  }
+  return h;
+}
+function renderReport(){
+  const s=stats();
+  const grade=S.crit.length?'Stop-work':s.overall>=90?'Ready for the floor':s.overall>=75?'Solid shift':s.overall>=60?'Needs supervision':'Retrain and retry';
+  let h='<div class="grade"><div class="big'+(s.overall<60?' red':'')+'">'+s.overall+'</div><div><h2>'+grade+'</h2><p style="margin:8px 0 0;color:var(--mut)">End-of-shift report, '+hm(S.clock)+'. Overall score weights safety 40%, accuracy 35% and SLA 25%'+(S.crit.length?'; a stop-work event caps it at 59':'')+'.</p></div></div>';
+  h+='<div class="figs"><div><b>'+s.safety+'%</b><span>Safety</span></div><div><b>'+(s.acc??0)+'%</b><span>Accuracy</span></div><div><b>'+s.met+' of '+s.judged+'</b><span>Response SLAs met</span></div></div>';
+  h+='<h3>Accuracy by skill</h3><div class="bars">'+CATS.map(c=>{const v=S.cat[c];const p=v?Math.round(100*v.e/v.p):null;return '<div class="bar"><span>'+esc(c)+'</span><i><em class="'+(p!==null&&p<70?'lo':'')+'" style="width:'+(p??0)+'%"></em></i><b>'+(p===null?'–':p+'%')+'</b></div>'}).join('')+'</div>';
+  h+='<h3>Tickets</h3><div class="scroll"><table class="stack"><thead><tr><th>Ticket</th><th>Priority</th><th>Landed</th><th>Started</th><th>Response</th><th>Accuracy</th></tr></thead><tbody>'+
+   T.filter(t=>S.tk[t.id].st!=='hidden').map(t=>{const k=S.tk[t.id];const resp=k.begin===null?null:k.begin-k.arr;const ok=resp!==null&&resp<=t.sla;return '<tr><td>'+t.id+' '+esc(t.title)+'</td><td>P'+t.pri+'</td><td>'+hm(k.arr)+'</td><td>'+(k.begin===null?'Not started':hm(k.begin))+'</td><td class="'+(ok?'':'hot')+'">'+(resp===null?'Missed':resp+' of '+t.sla+' min')+'</td><td>'+(k.possible?Math.round(100*k.earned/k.possible)+'%':'–')+'</td></tr>'}).join('')+'</tbody></table></div>';
+  const L=S.lessons;
+  h+='<h3 style="margin-top:20px">'+(L.length?'Review these':'Nothing to review')+'</h3>';
+  h+=L.length?'<ul class="lessons">'+L.map(l=>'<li class="'+(l.crit?'crit':'')+'"><small>'+esc(l.id)+(l.crit?' · stop-work event':'')+' · '+esc(l.q)+'</small>'+esc(l.why)+'</li>').join('')+'</ul>':'<p>Every decision was best practice. Clean shift.</p>';
+  h+='<h3>Handover note</h3><pre id="handover">'+esc(handover(s))+'</pre><div class="row"><button class="btn ghost" data-act="copy" id="copybtn">Copy handover</button><button class="btn" data-act="restart">Start a new shift</button></div>';
+  return h;
+}
+function handover(s){
+  const lines=['NIGHT SHIFT HANDOVER, HALL DH2 (sim)','Shift clock at handover: '+hm(S.clock),'Score '+s.overall+' | Safety '+s.safety+'% | Accuracy '+(s.acc??0)+'% | SLA '+s.met+'/'+s.judged,''];
+  for(const t of T){const k=S.tk[t.id];if(k.st==='hidden')continue;lines.push('- '+t.id+' (P'+t.pri+') '+t.title+': '+(k.st==='done'?'closed '+hm(k.end):k.st==='active'?'IN PROGRESS, hand over':'NOT STARTED, carry over'))}
+  if(S.crit.length)lines.push('','Stop-work events: '+S.crit.map(c=>c.id).join(', ')+'. Report to shift lead.');
+  return lines.join('\n');
+}
+function render(){
+  meters();renderQueue();renderLog();
+  const w=$('work');
+  w.innerHTML=!S.started?renderBrief():S.ended?renderReport():S.cur?renderStep():renderIdle();
+  window.claude?.hot?.snapshot?.(()=>S);
+}
+
+document.addEventListener('click',e=>{
+  const b=e.target.closest('[data-act],[data-open],[data-opt],[data-dev]');
+  if(!b)return;
+  if(b.dataset.open){if(b.getAttribute('aria-disabled')!=='true')openTicket(b.dataset.open);return}
+  if(b.dataset.dev!==undefined){if(S.cur&&!S.cur.ans){S.cur.sel=+b.dataset.dev;save();render()}return}
+  if(b.dataset.opt!==undefined){
+    const c=S.cur;if(!c||c.ans)return;const i=+b.dataset.opt,st=byId(c.id).steps[c.step];
+    if(st.kind==='multi'){c.sel=c.sel||[];c.sel=c.sel.includes(i)?c.sel.filter(x=>x!==i):[...c.sel,i]}else c.sel=i;
+    save();render();
+    const f=document.querySelector('[data-opt="'+i+'"]');if(f)f.focus();
+    return;
+  }
+  const a=b.dataset.act;
+  if(a==='start')start();
+  else if(a==='answer')answer();
+  else if(a==='next')next();
+  else if(a==='end')endShift();
+  else if(a==='restart'){S=fresh();save();render()}
+  else if(a==='copy'){const txt=$('handover').textContent;navigator.clipboard.writeText(txt).then(()=>{b.textContent='Copied'},()=>{b.textContent='Select the text to copy'})}
+});
+document.addEventListener('keydown',e=>{
+  const d=e.target.closest&&e.target.closest('[data-dev]');
+  if(d&&(e.key==='Enter'||e.key===' ')){e.preventDefault();d.dispatchEvent(new MouseEvent('click',{bubbles:true}))}
+});
+
+const boot=data=>{
+  let saved=data&&data.tk?data:null;
+  if(!saved){try{const raw=localStorage.getItem(KEY);if(raw)saved=JSON.parse(raw)}catch(e){}}
+  if(saved&&saved.tk&&Object.keys(saved.tk).length===T.length)S=Object.assign(fresh(),saved);
+  render();
+};
+window.claude?.hot?.ready?window.claude.hot.ready(boot):boot(window.claude?.hot?.data??{});
+}
+</script>
+</body>
+</html>
