@@ -1,0 +1,493 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Data hall live monitoring</title>
+<meta name="claude:search" content="A live data centre monitoring dashboard that simulates IoT sensors across eight racks: inlet and outlet temperature, humidity, PDU power, UPS and CRAC cooling, with PUE. Alerts follow ASHRAE-style thresholds and each one opens a technician runbook. Includes a rack floor-plan heatmap, incident log, fault drills and an optional MQTT over WebSocket feed. Resembles a DCIM or BMS console.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@500;700&family=Red+Hat+Text:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#ffffff,#070f26);--panel:light-dark(#f4f6fb,#0d1a3d);--line:light-dark(#d8deeb,#1e2e5a);
+--ink:light-dark(#0b1f4b,#e8eefb);--mute:light-dark(#4b5978,#9fb0d6);
+--band:#0b1f4b;--acc:#e0115f;--crit:#d64545;--warn:#c98a14;--ok:#2f9e6e;--info:#3b82c4}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Red Hat Text",system-ui,sans-serif;overflow-x:clip;font-variant-numeric:tabular-nums}
+h1,h2,h3{font-family:"Red Hat Display",system-ui,sans-serif;line-height:1.1;margin:0}
+h2{font-size:22px;margin-bottom:12px}
+pre,.scroll{overflow-x:auto}code{overflow-wrap:anywhere}
+a{color:inherit}
+button{font:inherit;font-size:15px;min-height:44px;padding:8px 14px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer}
+button:hover{border-color:var(--ink)}
+button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+button[aria-pressed=true]{background:var(--acc);border-color:var(--acc);color:#fff}
+button:disabled{opacity:.45;cursor:not-allowed}
+input,textarea{font:inherit;font-size:16px;width:100%;padding:10px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
+textarea{font-family:ui-monospace,Menlo,monospace;font-size:14px;min-height:150px}
+.wrap{max-width:1240px;margin:0 auto;padding:0 20px}
+header{background:var(--band);color:#fff;padding:22px 0 26px}
+header .meta{color:#b9c6ea;font-size:15px;display:flex;flex-wrap:wrap;gap:6px 16px;align-items:center}
+header h1{font-size:clamp(30px,4.6vw,48px);margin:8px 0 18px;max-width:22ch}
+.pulse{display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--ok);margin-right:6px}
+@media (prefers-reduced-motion:no-preference){.pulse{animation:p 2s infinite}@keyframes p{50%{opacity:.35}}}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
+.kpi{background:rgba(255,255,255,.07);border-radius:10px;padding:12px 14px}
+.kpi b{display:block;font:700 30px/1.1 "Red Hat Display",sans-serif}
+.kpi span{font-size:14px;color:#b9c6ea}
+.kpi.hl b{color:#ff5c93}
+main section{padding:28px 0;border-bottom:1px solid var(--line)}
+.grid2{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(0,1fr);gap:24px}
+@media(max-width:860px){.grid2{grid-template-columns:minmax(0,1fr)}}
+.panel{background:var(--panel);border-radius:12px;padding:18px}
+.note{font-size:14px;color:var(--mute)}
+/* floor plan */
+.floor{display:grid;grid-template-columns:auto repeat(4,minmax(0,1fr)) auto;gap:8px;align-items:stretch}
+.aisle{grid-column:2/6;text-align:center;font-size:13px;color:var(--mute);padding:4px;border-radius:6px}
+.aisle.cold{background:color-mix(in srgb,var(--info) 16%,transparent);padding:12px 4px}
+.aisle.hot{background:color-mix(in srgb,var(--crit) 12%,transparent)}
+.crac{grid-row:2/5;writing-mode:vertical-rl;transform:rotate(180deg);text-align:center;border-radius:8px;padding:8px 6px;font-weight:600;font-size:14px;background:var(--ok);color:#fff}
+.crac.bad{background:var(--crit)}
+.rack{min-height:96px;border-radius:8px;border:0;color:#fff;padding:8px;display:flex;flex-direction:column;justify-content:space-between;text-align:left;position:relative;outline-offset:3px}
+.rack .id{font-weight:600;font-size:14px}
+.rack .t{font:700 clamp(18px,3.2vw,28px)/1 "Red Hat Display",sans-serif}
+.rack .k{font-size:13px;opacity:.9}
+.rack.sel{outline:3px solid var(--ink)}
+.rack.al-crit::after,.rack.al-warn::after{content:"";position:absolute;top:8px;right:8px;width:12px;height:12px;border-radius:50%;background:#fff;border:3px solid var(--crit)}
+.rack.al-warn::after{border-color:var(--warn)}
+.tag{display:inline-block;font-size:12px;font-weight:600;padding:1px 6px;border-radius:4px;background:var(--acc);color:#fff;margin-left:4px;vertical-align:middle}
+.scale{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--mute);margin-top:12px;flex-wrap:wrap}
+.scale i{display:block;height:10px;flex:1;min-width:120px;border-radius:5px;background:linear-gradient(90deg,#3b82c4,#2f9e6e 33%,#e0a526 75%,#d64545)}
+.dl{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 16px;margin:14px 0}
+.dl div span{display:block;font-size:13px;color:var(--mute)}
+.dl div b{font:700 22px/1.2 "Red Hat Display",sans-serif}
+.spark{width:100%;height:90px;display:block}
+.drills{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}
+/* alerts */
+.alist{display:grid;gap:10px}
+.al{border-left:6px solid var(--warn);background:var(--panel);border-radius:8px;padding:12px 14px;display:grid;gap:6px}
+.al.crit{border-left-color:var(--crit)}
+.al.acked{opacity:.7}
+.al h3{font-size:17px}
+.al .row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.sev{font-size:12px;font-weight:700;padding:2px 8px;border-radius:4px;color:#fff;background:var(--warn)}
+.sev.crit{background:var(--crit)}.sev.ok{background:var(--ok)}.sev.info{background:var(--info)}
+.empty{padding:22px;text-align:center;color:var(--mute);background:var(--panel);border-radius:8px}
+.units{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}
+.unit{background:var(--panel);border-radius:10px;padding:14px}
+.unit h3{font-size:17px;display:flex;justify-content:space-between;gap:8px;align-items:center}
+.bar{height:10px;border-radius:5px;background:var(--line);overflow:hidden;margin:6px 0 2px}
+.bar i{display:block;height:100%;background:var(--ok)}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:13px;color:var(--mute);font-weight:600}
+.logwrap{max-height:420px;overflow:auto}
+.src{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px}
+@media(max-width:760px){.src{grid-template-columns:minmax(0,1fr)}}
+label{display:block;font-size:14px;font-weight:600;margin:10px 0 4px}
+.btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.status{margin-top:10px;font-size:14px}
+pre{background:var(--panel);padding:14px;border-radius:8px;font-size:13px}
+dialog{max-width:640px;width:calc(100% - 32px);border:0;border-radius:14px;padding:0;background:var(--bg);color:var(--ink)}
+dialog::backdrop{background:rgba(7,15,38,.6)}
+dialog .hd{background:var(--band);color:#fff;padding:18px 20px}
+dialog .bd{padding:18px 20px}
+dialog ol{padding-left:22px}dialog li{margin-bottom:8px}
+footer{background:var(--band);color:#dfe6f8;padding:32px 0 40px}
+footer h2{color:#fff}
+footer .cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:24px}
+footer ul{padding-left:20px;margin:0}
+footer table{color:#dfe6f8}footer th{color:#b9c6ea}footer th,footer td{border-color:rgba(255,255,255,.15)}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:6.5em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:6em;margin-inline-start:-6.5em;white-space:normal;color:var(--mute)}.stack td:empty{display:none}.rack{min-height:80px;padding:6px}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<header>
+ <div class="wrap">
+  <div class="meta"><span><span class="pulse" id="pulse"></span>Data hall A · live monitoring</span><span id="clock"></span><span id="srcLbl">Source: simulated IoT sensors</span></div>
+  <h1 id="headline">All systems normal</h1>
+  <div class="kpis">
+   <div class="kpi hl"><b id="kPue">1.40</b><span>PUE, facility ÷ IT power</span></div>
+   <div class="kpi"><b id="kIt">0 kW</b><span>IT load across 8 racks</span></div>
+   <div class="kpi"><b id="kHot">0 °C</b><span id="kHotL">Hottest rack inlet</span></div>
+   <div class="kpi"><b id="kUps">Online</b><span id="kUpsL">UPS</span></div>
+   <div class="kpi"><b id="kAl">0</b><span id="kAlL">Active alerts</span></div>
+  </div>
+ </div>
+</header>
+
+<main class="wrap">
+ <section>
+  <div class="grid2">
+   <div>
+    <h2>Floor plan: rack inlet temperature</h2>
+    <div class="floor" id="floor"></div>
+    <div class="scale"><span>18 °C</span><i></i><span>27 °C limit</span><span>32 °C</span></div>
+    <p class="note">Sample data: values are simulated every 2 seconds unless a live sensor is reporting. Select a rack for detail.</p>
+    <h3 style="margin-top:18px;font-size:17px">Run a drill</h3>
+    <p class="note" style="margin:4px 0 0">Inject a fault and watch the alarms, then follow the runbook.</p>
+    <div class="drills" id="drills">
+     <button data-drill="crac" aria-pressed="false">Fail CRAC-2</button>
+     <button data-drill="outage" aria-pressed="false">Cut utility power</button>
+     <button data-drill="overload" aria-pressed="false">Overload rack R06</button>
+     <button data-drill="blank" aria-pressed="true">Missing blanking panel R02</button>
+     <button data-drill="dry" aria-pressed="false">Dry air</button>
+     <button data-drill="reset">Reset all</button>
+    </div>
+   </div>
+   <div class="panel" id="detail" aria-live="polite"></div>
+  </div>
+ </section>
+
+ <section>
+  <div class="grid2">
+   <div>
+    <h2>Active alerts</h2>
+    <div class="alist" id="alerts"></div>
+   </div>
+   <div>
+    <h2>Power and cooling</h2>
+    <div class="units" id="units"></div>
+    <h3 style="font-size:17px;margin-top:16px">PUE, last 3 minutes</h3>
+    <svg class="spark" id="pueChart" role="img" aria-label="PUE trend"></svg>
+   </div>
+  </div>
+ </section>
+
+ <section>
+  <h2>Incident and event log</h2>
+  <div class="logwrap">
+   <table class="stack"><thead><tr><th>Time</th><th>Severity</th><th>Event</th></tr></thead><tbody id="log"></tbody></table>
+  </div>
+ </section>
+
+ <section id="data">
+  <h2>Connect real sensors</h2>
+  <p class="note" style="max-width:70ch">ESP32 or Raspberry Pi sensors publish JSON over MQTT. The dashboard subscribes over a secure WebSocket. Readings from a live sensor replace the simulated values for that rack and are marked LIVE on the floor plan.</p>
+  <div class="src">
+   <form class="panel" id="mqttForm">
+    <h3 style="font-size:17px">MQTT over WebSocket</h3>
+    <label for="mUrl">Broker URL</label><input id="mUrl" value="wss://broker.hivemq.com:8884/mqtt" autocomplete="off">
+    <label for="mTopic">Topic prefix</label><input id="mTopic" value="dcops-demo/lab1/rack" autocomplete="off">
+    <div class="btns"><button type="submit" id="mGo">Connect</button><button type="button" id="mStop" disabled>Disconnect</button></div>
+    <div class="status note" id="mStatus">Not connected. Using the simulator.</div>
+   </form>
+   <div class="panel">
+    <h3 style="font-size:17px">Paste a payload</h3>
+    <label for="pIn">Sensor message (same JSON a device publishes)</label>
+    <textarea id="pIn" spellcheck="false"></textarea>
+    <div class="btns"><button type="button" id="pGo">Send to dashboard</button><button type="button" id="pHot">Try a hot reading</button></div>
+    <div class="status note" id="pStatus"></div>
+   </div>
+  </div>
+  <h3 style="font-size:17px;margin-top:20px">Payload schema</h3>
+  <p class="note">Topic <code>dcops-demo/lab1/rack/&lt;RACK&gt;/&lt;POS&gt;/env</code>, where POS is cold-top, cold-mid, cold-bot or hot. Retained status on <code>…/&lt;POS&gt;/status</code> is "online" or "offline". ts is Unix seconds.</p>
+  <div class="btns" style="margin:0 0 8px"><button type="button" id="cpy">Copy example</button></div>
+  <pre id="schema"></pre>
+ </section>
+</main>
+
+<footer>
+ <div class="wrap">
+  <h2>About this project</h2>
+  <div class="cols">
+   <div>
+    <p>A portfolio demo by <b id="owner">Tansin Habib</b> showing how a data centre operations technician monitors a data hall, triages alarms and responds with documented procedures.</p>
+    <ul>
+     <li>ASHRAE-style thermal and humidity limits</li>
+     <li>2N power: A and B feeds, redundancy checks</li>
+     <li>UPS, generator and ATS behaviour during a utility outage</li>
+     <li>Alarm acknowledge, escalation and clear, with an audit log</li>
+     <li>A runbook for every alert type</li>
+     <li>IoT telemetry over MQTT from ESP32 or Raspberry Pi sensors</li>
+    </ul>
+    <p><a href="https://github.com/tansinhabib26/datacentre-monitoring-demo">Source code on GitHub</a></p>
+   </div>
+   <div>
+    <h3 style="font-size:17px;margin-bottom:8px">Alarm thresholds used</h3>
+    <table>
+     <thead><tr><th>Measure</th><th>Warning</th><th>Critical</th></tr></thead>
+     <tbody>
+      <tr><td>Rack inlet temp</td><td>above 27 °C</td><td>above 32 °C</td></tr>
+      <tr><td>Relative humidity</td><td>below 20% or above 60%</td><td>below 8% or above 80%</td></tr>
+      <tr><td>Dew point</td><td>outside −9 to 15 °C</td><td></td></tr>
+      <tr><td>Rack load vs one feed</td><td>above 80%</td><td>above 95%</td></tr>
+      <tr><td>UPS</td><td>on generator</td><td>on battery</td></tr>
+      <tr><td>CRAC unit</td><td></td><td>unit failed</td></tr>
+     </tbody>
+    </table>
+    <p class="note" style="color:#b9c6ea">Based on ASHRAE TC 9.9 class A1 recommended (18–27 °C) and allowable (15–32 °C, 8–80% RH) envelopes. Real sites set their own limits in the SLA.</p>
+   </div>
+  </div>
+ </div>
+</footer>
+
+<dialog id="rb">
+ <div class="hd"><h2 id="rbT" style="margin:0"></h2></div>
+ <div class="bd">
+  <p id="rbWhy"></p>
+  <ol id="rbSteps"></ol>
+  <p id="rbEsc"></p>
+  <div class="btns"><button type="button" id="rbAck">Acknowledge alert</button><button type="button" id="rbClose">Close</button></div>
+ </div>
+</dialog>
+
+<script>
+{
+const FEED_KW=7.4, UPS_KW=60, TICK=2000, PREFIX_DEFAULT='dcops-demo/lab1/rack';
+const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const rnd=(a=1)=>(Math.random()*2-1)*a;
+const hms=d=>d.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit',second:'2-digit'});
+const dew=(t,rh)=>{const a=17.62,b=243.12,g=Math.log(Math.max(rh,1)/100)+a*t/(b+t);return b*g/(a-g)};
+
+const BASE=[3.8,4.6,5.2,3.1,4.4,3.6,4.8,4.1];
+const racks=BASE.map((b,i)=>({id:'R0'+(i+1),row:i<4?'A':'B',pos:i%4,base:b,extra:0,recirc:0,inlet:21.5+rnd(.4),outlet:32,rh:45,dp:9,kw:b,feedA:b/2,feedB:b/2,hist:[],sensors:{},offline:false}));
+const cracs=[{id:'CRAC-1',pos:-1,failed:false,supply:18.5,ret:29,fan:60},{id:'CRAC-2',pos:4,failed:false,supply:18.5,ret:29,fan:60}];
+const ups={mode:'online',batt:100,t:0,load:0,runtime:0};
+const S={rhT:45,rh:45,sel:'R02',pue:1.4,it:0,pueHist:[]};
+const alerts=new Map(); const log=[];
+racks[1].recirc=7;
+
+const RB={
+ hot:{t:'Hot spot: rack inlet over limit',why:'Server inlet air is above the ASHRAE recommended 27 °C. Sustained high inlet shortens hardware life and above 32 °C equipment may throttle or shut down.',steps:['Confirm the reading with a calibrated handheld at the rack front: top, middle and bottom.','Check the rack for missing blanking panels, open U spaces and gaps that let hot exhaust recirculate.','Check containment doors are closed and perforated floor tiles in front of the rack are not blocked.','Check the nearest CRAC unit is running and its supply air temperature is normal.','Look for recent changes on the rack (new kit installed, change tickets) that raised its heat load.','Fit blanking panels or adjust tiles as allowed by site procedure, then recheck inlet after 10 minutes.'],esc:'Escalate to the shift lead if inlet is above 32 °C or still rising after 15 minutes. Log readings and times in the incident ticket.'},
+ crac:{t:'CRAC unit failure',why:'A cooling unit has stopped. Redundant units should take the load, but racks closest to the failed unit heat up first.',steps:['Go to the unit and read the alarm on its panel (compressor trip, high head pressure, fan fault, water detection).','Confirm the remaining units have ramped up and their supply air is within range.','Make one reset attempt only if site procedure allows. Do not keep resetting a tripped compressor.','Check rack inlets near the failed unit every 5 minutes.','Raise an incident and call the mechanical contractor or facilities on-call.','Consider portable cooling if inlets approach 32 °C.'],esc:'Treat as a P1 if a second unit fails or any rack passes 32 °C. Notify affected customers per the SLA.'},
+ ups:{t:'Utility failure: UPS on battery',why:'Mains power is lost and the UPS is carrying the IT load from batteries. Runtime is minutes. Cooling compressors are usually not on UPS, so temperatures rise until the generator picks up.',steps:['Check the ATS and generator panel: has the generator started and is it up to speed?','Record the UPS battery percentage and estimated runtime.','Confirm the ATS transfers to generator within the site\'s expected time.','If the generator fails to start, escalate immediately and follow the emergency power procedure, including the customer controlled-shutdown priority list.','Do not put the UPS into bypass or touch the switchgear unless authorised.','After utility returns, confirm retransfer, battery recharge and log the event times.'],esc:'Immediate escalation to the shift lead and facilities. This is always a P1 until the generator carries the load.'},
+ gen:{t:'Running on generator',why:'The site is on generator power after a utility failure. IT load is protected but there is no utility backup.',steps:['Monitor generator fuel level, coolant temperature and load.','Confirm cooling has restarted and rack inlets are returning to normal.','Keep the utility provider\'s outage reference in the incident ticket.','When utility is restored, watch the ATS retransfer and generator cool-down.'],esc:'Escalate if fuel falls below the site minimum or the generator alarms.'},
+ pdu:{t:'Power redundancy at risk',why:'In a 2N design each rack draws from an A and a B feed. If one feed fails, the other must carry the whole rack. If total draw is above 80% of one feed\'s rating, losing a feed could trip the breaker.',steps:['Read A and B feed load on the rack PDU displays and compare with the circuit rating.','Check both feeds are energised. A dead feed shifts all load onto the other.','Check the change log for newly installed or upgraded equipment in the rack.','Do not move power cords on live equipment without an approved change.','Notify the customer or capacity team and plan a load rebalance through change management.'],esc:'Escalate immediately if any single feed is above 80% of rating on its own.'},
+ rh:{t:'Humidity out of range',why:'Low humidity raises the risk of electrostatic discharge. High humidity or a dew point above 15 °C risks condensation on cold surfaces.',steps:['Confirm with a calibrated handheld hygrometer.','Check humidifier or dehumidifier status on the CRAC units.','For low humidity, enforce ESD straps and mats for any hands-on work.','For high humidity, check for water leaks, open doors and condensation on pipework.'],esc:'Escalate to facilities if outside the allowable range for more than 30 minutes.'},
+ sensor:{t:'Sensor not reporting',why:'A live sensor has stopped sending readings, so the rack is no longer being monitored by it.',steps:['Check the sensor has power and its status LED.','Check Wi-Fi or network connectivity at the rack.','Check the MQTT broker is reachable and the device last-will status.','Take a manual reading of the rack until the sensor is back.','Replace the sensor if it does not recover after a power cycle.'],esc:'Raise a ticket for the monitoring team. If the rack also has a temperature concern, treat it as a hot spot.'}
+};
+
+function addLog(sev,text){log.unshift({t:new Date(),sev,text});if(log.length>200)log.pop();S.logDirty=true}
+
+function lvl(v,w,c,prev,m){const cw=prev?w-m:w,cc=prev==='crit'?c-m:c;return v>cc?'crit':v>cw?'warn':null}
+
+function tick(){
+ const now=Date.now();
+ // UPS / generator state machine
+ if(ups.mode==='battery'){ups.batt=Math.max(0,ups.batt-2.2);if(++ups.t>=10){ups.mode='generator';ups.t=0;addLog('warn','Generator on line. ATS transferred the load. UPS back on input power, batteries recharging.')}}
+ else if(ups.mode==='generator'){ups.batt=Math.min(100,ups.batt+.6);if(++ups.t>=20){ups.mode='online';ups.t=0;addLog('ok','Utility restored. ATS retransfer complete, generator in cool-down.')}}
+ else ups.batt=Math.min(100,ups.batt+.6);
+ const failed=cracs.filter(c=>c.failed),running=cracs.filter(c=>!c.failed),noCool=ups.mode==='battery';
+ running.forEach(c=>{c.fan+=((failed.length?100:60)-c.fan)*.25;c.supply+=((noCool?24:failed.length?17:18.5)-c.supply)*.15+rnd(.05)});
+ failed.forEach(c=>{c.fan*=.4;c.supply+=(26-c.supply)*.1});
+ S.rh+=(S.rhT-S.rh)*.08;
+ const sup=running.length?running.reduce((a,c)=>a+c.supply,0)/running.length:25;
+ let it=0;
+ racks.forEach(r=>{
+  const heat=failed.reduce((a,c)=>a+Math.max(0,1-Math.abs(r.pos-c.pos)/5)*13,0);
+  r.kw=Math.max(.5,r.base+r.extra+rnd(.12));
+  const target=sup+2.6+r.recirc+heat+(r.kw-4)*.35+rnd(.25);
+  r.inlet+=(target-r.inlet)*.09;
+  r.outlet=r.inlet+r.kw*2.4+rnd(.2);
+  const hdp=dew(22,S.rh)+(r.pos-1.5)*.3+rnd(.15);r.dp+=(hdp-r.dp)*.3;
+  r.rh=Math.min(100,100*Math.exp(17.62*r.dp/(243.12+r.dp)-17.62*r.inlet/(243.12+r.inlet)));
+  // live sensor override
+  r.live=false;r.stale=false;
+  const ss=Object.entries(r.sensors);
+  if(ss.length){
+   const fresh=ss.filter(([,s])=>now-s.at<30000);
+   const cold=fresh.filter(([p])=>p.startsWith('cold')),hot=fresh.find(([p])=>p==='hot');
+   if(cold.length){r.inlet=Math.max(...cold.map(([,s])=>s.temp));const m=(cold.find(([p])=>p==='cold-mid')||cold[0])[1];if(m.rh!=null){r.rh=m.rh;r.dp=m.dp!=null?m.dp:dew(m.temp,m.rh)}}
+   if(hot)r.outlet=hot[1].temp;
+   r.live=fresh.length>0;r.stale=!fresh.length||r.offline;
+   if(ss.every(([,s])=>now-s.at>600000)){r.sensors={};r.offline=false;r.stale=false;addLog('info','Live sensor on '+r.id+' removed after 10 minutes silent. Rack back on simulated values.')}
+  }
+  const split=.5+rnd(.03);r.feedA=r.kw*split;r.feedB=r.kw-r.feedA;
+  it+=r.kw;
+  r.hist.push(r.inlet);if(r.hist.length>90)r.hist.shift();
+ });
+ const avgOut=racks.reduce((a,r)=>a+r.outlet,0)/racks.length;
+ cracs.forEach(c=>{c.ret=c.failed?c.supply+1:avgOut-3+rnd(.2)});
+ const cool=it*(noCool?.05:.3)+(failed.length?it*.04:0),loss=it*.06+2.5;
+ S.it=it;S.pue=(it+cool+loss)/it;S.pueHist.push(S.pue);if(S.pueHist.length>90)S.pueHist.shift();
+ ups.load=it/UPS_KW*100;ups.runtime=ups.batt/100*20*(40/it);
+ evaluate();render();
+}
+
+function evaluate(){
+ const seen=new Set();
+ const set=(key,sev,type,title,detail,rack)=>{
+  if(!sev)return;seen.add(key);const a=alerts.get(key);
+  if(!a){alerts.set(key,{key,sev,type,title,detail,rack,at:new Date(),acked:false});addLog(sev,title+'. '+detail)}
+  else{if(a.sev!==sev){if(sev==='crit'){a.acked=false;addLog('crit','Escalated to critical: '+title+'. '+detail)}else addLog('warn','Downgraded to warning: '+title);a.sev=sev}a.detail=detail}
+ };
+ const p=k=>alerts.get(k)?.sev;
+ racks.forEach(r=>{
+  let k='temp:'+r.id;set(k,lvl(r.inlet,27,32,p(k),.5),'hot','Inlet temperature high at '+r.id,r.inlet.toFixed(1)+' °C inlet, limit 27 °C',r.id);
+  k='rhlo:'+r.id;set(k,lvl(-r.rh,-20,-8,p(k),1),'rh','Low humidity at '+r.id,r.rh.toFixed(0)+'% RH, ESD risk below 20%',r.id);
+  k='rhhi:'+r.id;set(k,lvl(r.rh,60,80,p(k),1),'rh','High humidity at '+r.id,r.rh.toFixed(0)+'% RH, limit 60%',r.id);
+  k='dp:'+r.id;set(k,(r.dp>(p(k)?14.5:15)||r.dp<(p(k)?-8.5:-9))?'warn':null,'rh','Dew point out of range at '+r.id,r.dp.toFixed(1)+' °C dew point, range −9 to 15 °C',r.id);
+  const pct=r.kw/FEED_KW*100;
+  k='pdu:'+r.id;set(k,lvl(pct,80,95,p(k),2),'pdu','Power redundancy at risk on '+r.id,r.kw.toFixed(1)+' kW is '+pct.toFixed(0)+'% of one '+FEED_KW+' kW feed',r.id);
+  if(r.stale){const last=Math.max(...Object.values(r.sensors).map(s=>s.at));set('stale:'+r.id,'warn','sensor','Sensor not reporting at '+r.id,(r.offline?'Device reported offline':'No reading for '+Math.round((Date.now()-last)/1000)+' s')+'. Showing simulated values.',r.id)}
+ });
+ cracs.forEach(c=>{const o=cracs.find(x=>x!==c);set('crac:'+c.id,c.failed?'crit':null,'crac',c.id+' failed','Compressor trip. '+o.id+(o.failed?' also down':' at '+o.fan.toFixed(0)+'% fan'),null)});
+ if(ups.mode==='battery')set('ups','crit','ups','UPS on battery','Utility lost. Battery '+ups.batt.toFixed(0)+'%, about '+ups.runtime.toFixed(0)+' min runtime',null);
+ if(ups.mode==='generator')set('gen','warn','gen','Running on generator','IT load on generator via ATS. No utility backup.',null);
+ for(const[k,a]of alerts)if(!seen.has(k)){alerts.delete(k);addLog('ok','Cleared: '+a.title)}
+}
+
+// ---------- rendering ----------
+const stops=[[18,[59,130,196]],[22,[47,158,110]],[27,[224,165,38]],[32,[214,69,69]]];
+function tcol(t){if(t<=stops[0][0])return stops[0][1];for(let i=1;i<stops.length;i++)if(t<=stops[i][0]){const[a,ca]=stops[i-1],[b,cb]=stops[i],f=(t-a)/(b-a);return ca.map((v,j)=>Math.round(v+(cb[j]-v)*f))}return stops[stops.length-1][1]}
+const rgb=c=>'rgb('+c.join(',')+')';
+const lum=c=>(.299*c[0]+.587*c[1]+.114*c[2])/255;
+
+const floor=$('#floor');
+floor.innerHTML='<div class="aisle hot">Hot aisle</div>'.replace('aisle hot"','aisle hot" style="grid-row:1"')+
+ '<div class="crac" id="c0" style="grid-column:1">CRAC-1</div>'+
+ racks.slice(0,4).map(r=>'<button class="rack" data-r="'+r.id+'" style="grid-row:2"></button>').join('')+
+ '<div class="crac" id="c1" style="grid-column:6">CRAC-2</div>'+
+ '<div class="aisle cold" style="grid-row:3">Cold aisle, contained</div>'+
+ racks.slice(4).map(r=>'<button class="rack" data-r="'+r.id+'" style="grid-row:4"></button>').join('')+
+ '<div class="aisle hot" style="grid-row:5">Hot aisle</div>';
+floor.querySelectorAll('.rack').forEach((b,i)=>b.style.gridColumn=String(i%4+2));
+floor.addEventListener('click',e=>{const b=e.target.closest('.rack');if(b){S.sel=b.dataset.r;render()}});
+
+function spark(svg,data,lo,hi,lines){
+ const w=svg.clientWidth||300,h=svg.clientHeight||90;svg.setAttribute('viewBox','0 0 '+w+' '+h);
+ if(data.length<2){svg.innerHTML='';return}
+ const mn=Math.min(lo,...data),mx=Math.max(hi,...data),y=v=>h-6-(v-mn)/(mx-mn||1)*(h-12),x=i=>i/(data.length-1)*(w-44);
+ let s=(lines||[]).map(([v,c,l])=>'<line x1="0" x2="'+(w-44)+'" y1="'+y(v)+'" y2="'+y(v)+'" stroke="'+c+'" stroke-dasharray="4 4"/><text x="'+(w-40)+'" y="'+(y(v)+4)+'" font-size="12" fill="'+c+'">'+l+'</text>').join('');
+ s+='<polyline fill="none" stroke="#e0115f" stroke-width="2.5" points="'+data.map((v,i)=>x(i).toFixed(1)+','+y(v).toFixed(1)).join(' ')+'"/>';
+ svg.innerHTML=s;
+}
+
+let alSig='',unitsEl=$('#units');
+function render(){
+ const all=[...alerts.values()],crit=all.filter(a=>a.sev==='crit'),warn=all.filter(a=>a.sev==='warn');
+ const sevRank=a=>(a.sev==='crit'?0:1)+(a.acked?2:0);
+ all.sort((a,b)=>sevRank(a)-sevRank(b)||a.at-b.at);
+ $('#headline').textContent=crit.length?'Critical: '+crit[0].title:warn.length?(warn.length>1?warn.length+' warnings. ':'Warning: ')+warn[0].title:'All systems normal';
+ $('#pulse').style.background=crit.length?'var(--crit)':warn.length?'var(--warn)':'var(--ok)';
+ $('#clock').textContent=hms(new Date());
+ const hot=racks.reduce((a,r)=>r.inlet>a.inlet?r:a);
+ $('#kPue').textContent=S.pue.toFixed(2);
+ $('#kIt').textContent=S.it.toFixed(1)+' kW';
+ $('#kHot').textContent=hot.inlet.toFixed(1)+' °C';$('#kHotL').textContent='Hottest inlet, rack '+hot.id;
+ $('#kUps').textContent={online:'Online',battery:'On battery',generator:'Generator'}[ups.mode];
+ $('#kUpsL').textContent='UPS, battery '+ups.batt.toFixed(0)+'%';
+ $('#kAl').textContent=all.length;$('#kAlL').textContent=crit.length+' critical, '+warn.length+' warning';
+ // floor
+ floor.querySelectorAll('.rack').forEach(b=>{
+  const r=racks.find(x=>x.id===b.dataset.r),c=tcol(r.inlet),ra=all.filter(a=>a.rack===r.id),sev=ra.some(a=>a.sev==='crit')?'crit':ra.length?'warn':'';
+  b.style.background=rgb(c);b.style.color=lum(c)>.6?'#0b1f4b':'#fff';
+  b.className='rack'+(S.sel===r.id?' sel':'')+(sev?' al-'+sev:'');
+  b.setAttribute('aria-pressed',S.sel===r.id);
+  b.setAttribute('aria-label','Rack '+r.id+', inlet '+r.inlet.toFixed(1)+' degrees'+(sev?', '+sev+' alert':''));
+  b.innerHTML='<span class="id">'+r.id+(r.live?'<span class="tag">LIVE</span>':'')+'</span><span class="t">'+r.inlet.toFixed(1)+'°</span><span class="k">'+r.kw.toFixed(1)+' kW</span>';
+ });
+ cracs.forEach((c,i)=>{const e=$('#c'+i);e.className='crac'+(c.failed?' bad':'');e.textContent=c.id+(c.failed?' · FAILED':' · '+c.supply.toFixed(1)+'°')});
+ // detail
+ const r=racks.find(x=>x.id===S.sel),sens=Object.entries(r.sensors);
+ $('#detail').innerHTML='<h2 style="margin-bottom:4px">Rack '+r.id+'</h2><div class="note">Row '+r.row+' · '+(r.live?'Live sensor: '+esc(sens.map(([,s])=>s.device).filter((v,i,a)=>a.indexOf(v)===i).join(', ')):r.stale?'Live sensor stale, simulated values':'Simulated sensor')+'</div>'+
+  '<div class="dl">'+[['Inlet',r.inlet.toFixed(1)+' °C'],['Outlet',r.outlet.toFixed(1)+' °C'],['ΔT across servers',(r.outlet-r.inlet).toFixed(1)+' °C'],['Humidity',r.rh.toFixed(0)+'% RH'],['Dew point',r.dp.toFixed(1)+' °C'],['Total load',r.kw.toFixed(2)+' kW'],['Feed A',r.feedA.toFixed(2)+' kW'],['Feed B',r.feedB.toFixed(2)+' kW']].map(([l,v])=>'<div><span>'+l+'</span><b>'+v+'</b></div>').join('')+'</div>'+
+  '<div class="note">Load is '+(r.kw/FEED_KW*100).toFixed(0)+'% of one '+FEED_KW+' kW feed. Above 80% means a single feed failure could trip the breaker.</div>'+
+  '<div class="bar"><i style="width:'+Math.min(100,r.kw/FEED_KW*100).toFixed(0)+'%;background:'+(r.kw/FEED_KW>.95?'var(--crit)':r.kw/FEED_KW>.8?'var(--warn)':'var(--ok)')+'"></i></div>'+
+  (sens.length?'<table style="margin-top:12px"><thead><tr><th>Probe</th><th>Temp</th><th>RH</th><th>Age</th></tr></thead><tbody>'+sens.map(([p,s])=>'<tr><td>'+esc(p)+'</td><td>'+s.temp.toFixed(1)+' °C</td><td>'+(s.rh!=null?s.rh.toFixed(0)+'%':'')+'</td><td>'+Math.round((Date.now()-s.at)/1000)+' s'+(s.rssi!=null?' · '+s.rssi+' dBm':'')+'</td></tr>').join('')+'</tbody></table>':'')+
+  '<h3 style="font-size:15px;margin-top:14px">Inlet, last 3 minutes</h3><svg class="spark" id="rSpark" role="img" aria-label="Inlet temperature trend"></svg>';
+ spark($('#rSpark'),r.hist,20,28,[[27,'#c98a14','27°']]);
+ // alerts
+ const sig=all.map(a=>a.key+a.sev+a.acked).join('|');
+ if(sig!==alSig){alSig=sig;
+  $('#alerts').innerHTML=all.length?all.map(a=>'<div class="al '+a.sev+(a.acked?' acked':'')+'"><div class="row"><span class="sev '+a.sev+'">'+(a.sev==='crit'?'Critical':'Warning')+'</span><span class="note">Raised '+hms(a.at)+(a.acked?' · acknowledged':'')+'</span></div><h3>'+esc(a.title)+'</h3><div class="ad" data-k="'+esc(a.key)+'">'+esc(a.detail)+'</div><div class="row"><button data-rb="'+esc(a.key)+'">Open runbook</button>'+(a.acked?'':'<button data-ack="'+esc(a.key)+'">Acknowledge</button>')+(a.rack?'<button data-go="'+esc(a.rack)+'">Show rack</button>':'')+'</div></div>').join(''):'<div class="empty">No active alerts. Run a drill above to see how faults are raised.</div>';
+ }else all.forEach(a=>{const d=document.querySelector('.ad[data-k="'+CSS.escape(a.key)+'"]');if(d)d.textContent=a.detail});
+ // units
+ const um={online:['Online, on utility','var(--ok)'],battery:['On battery','var(--crit)'],generator:['Online, on generator','var(--warn)']}[ups.mode];
+ unitsEl.innerHTML='<div class="unit"><h3>UPS-1 <span class="sev" style="background:'+um[1]+'">'+um[0]+'</span></h3><div class="note">Load '+ups.load.toFixed(0)+'% of '+UPS_KW+' kW</div><div class="bar"><i style="width:'+Math.min(100,ups.load).toFixed(0)+'%"></i></div><div class="note">Battery '+ups.batt.toFixed(0)+'%'+(ups.mode==='battery'?' · about '+ups.runtime.toFixed(0)+' min left':'')+'</div><div class="bar"><i style="width:'+ups.batt.toFixed(0)+'%;background:'+(ups.batt<50?'var(--crit)':ups.batt<90?'var(--warn)':'var(--ok)')+'"></i></div></div>'+
+  cracs.map(c=>'<div class="unit"><h3>'+c.id+' <span class="sev '+(c.failed?'crit':'ok')+'">'+(c.failed?'Failed':'Running')+'</span></h3><div class="note">Supply '+c.supply.toFixed(1)+' °C · return '+c.ret.toFixed(1)+' °C</div><div class="note">Fan '+c.fan.toFixed(0)+'%</div><div class="bar"><i style="width:'+c.fan.toFixed(0)+'%;background:'+(c.fan>90?'var(--warn)':'var(--ok)')+'"></i></div></div>').join('');
+ spark($('#pueChart'),S.pueHist,1.3,1.5,[[1.5,'#c98a14','1.50']]);
+ // log
+ if(S.logDirty){S.logDirty=false;const lab={crit:'Critical',warn:'Warning',ok:'Cleared',info:'Info'};
+  $('#log').innerHTML=log.slice(0,80).map(l=>'<tr><td>'+hms(l.t)+'</td><td><span class="sev '+l.sev+'">'+lab[l.sev]+'</span></td><td>'+esc(l.text)+'</td></tr>').join('')}
+}
+
+// ---------- interactions ----------
+const rbd=$('#rb');let rbKey=null;
+function openRb(key){const a=alerts.get(key);if(!a)return;rbKey=key;const b=RB[a.type];
+ $('#rbT').textContent=b.t;$('#rbWhy').textContent=a.title+'. '+a.detail+'. '+b.why;
+ $('#rbSteps').innerHTML=b.steps.map(s=>'<li>'+esc(s)+'</li>').join('');$('#rbEsc').innerHTML='<b>Escalation:</b> '+esc(b.esc);
+ $('#rbAck').disabled=a.acked;rbd.showModal()}
+function ack(key){const a=alerts.get(key);if(a&&!a.acked){a.acked=true;addLog('info','Acknowledged: '+a.title);render()}}
+$('#alerts').addEventListener('click',e=>{const t=e.target.closest('button');if(!t)return;
+ if(t.dataset.rb)openRb(t.dataset.rb);if(t.dataset.ack)ack(t.dataset.ack);
+ if(t.dataset.go){S.sel=t.dataset.go;render();floor.scrollIntoView({behavior:'smooth',block:'center'})}});
+$('#rbAck').addEventListener('click',()=>{ack(rbKey);$('#rbAck').disabled=true});
+$('#rbClose').addEventListener('click',()=>rbd.close());
+rbd.addEventListener('click',e=>{if(e.target===rbd)rbd.close()});
+
+const drills=$('#drills');
+function pressed(name,v){drills.querySelector('[data-drill='+name+']').setAttribute('aria-pressed',v)}
+drills.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset.drill,on=b.getAttribute('aria-pressed')!=='true';
+ if(d==='crac'){cracs[1].failed=on;pressed(d,on);addLog('info','Drill: CRAC-2 '+(on?'compressor trip injected':'repaired and back in service'))}
+ if(d==='outage'&&ups.mode==='online'){ups.mode='battery';ups.t=0;pressed(d,true);addLog('info','Drill: utility power cut. Generator start sequence begins, cooling compressors drop out.')}
+ if(d==='overload'){racks[5].extra=on?3.7:0;pressed(d,on);addLog('info','Drill: '+(on?'new 3.7 kW GPU server powered up in R06':'R06 extra load removed'))}
+ if(d==='blank'){racks[1].recirc=on?7:0;pressed(d,on);addLog('info','Drill: R02 blanking panel '+(on?'removed, hot air recirculating':'fitted'))}
+ if(d==='dry'){S.rhT=on?12:45;pressed(d,on);addLog('info','Drill: humidifier '+(on?'fault, hall humidity dropping':'restored'))}
+ if(d==='reset'){cracs.forEach(c=>c.failed=false);racks.forEach(r=>{r.extra=0;r.recirc=0});S.rhT=45;if(ups.mode==='battery'){ups.mode='generator';ups.t=15}
+  ['crac','overload','blank','dry'].forEach(n=>pressed(n,false));addLog('info','Drill: all faults cleared, hall returning to normal')}
+ tick()});
+setInterval(()=>{drills.querySelector('[data-drill=outage]').disabled=ups.mode!=='online';if(ups.mode==='online')pressed('outage',false)},1000);
+
+// ---------- live data ingest ----------
+const POS=['cold-top','cold-mid','cold-bot','hot'];
+function ingest(o,topic){
+ if(!o||typeof o!=='object')throw new Error('Payload is not a JSON object');
+ let rack=o.rack,pos=o.pos;
+ if(topic){const m=topic.split('/');if(!rack)rack=m[m.length-3];if(!pos)pos=m[m.length-2]}
+ rack=String(rack||'').toUpperCase();pos=String(pos||'cold-mid').toLowerCase();
+ const r=racks.find(x=>x.id===rack);if(!r)throw new Error('Unknown rack "'+rack+'". Use R01 to R08.');
+ if(!POS.includes(pos))throw new Error('pos must be one of '+POS.join(', '));
+ const t=Number(o.temp_c);if(!isFinite(t)||t<-20||t>80)throw new Error('temp_c missing or out of range');
+ const rh=o.humidity_pct==null?null:Number(o.humidity_pct),dp=o.dewpoint_c==null?null:Number(o.dewpoint_c);
+ const first=!Object.keys(r.sensors).length;
+ r.sensors[pos]={temp:t,rh:isFinite(rh)?rh:null,dp:isFinite(dp)?dp:null,rssi:o.rssi==null?null:Number(o.rssi),device:String(o.device||'sensor'),at:Date.now()};
+ r.offline=false;
+ if(first)addLog('info','Live sensor '+String(o.device||'sensor')+' now reporting on '+r.id+' ('+pos+')');
+ return r;
+}
+function status(topic,msg){const m=topic.split('/'),r=racks.find(x=>x.id===String(m[m.length-3]).toUpperCase());if(!r||!Object.keys(r.sensors).length)return;
+ const off=msg.trim().toLowerCase()==='offline';if(off&&!r.offline)addLog('warn','Sensor on '+r.id+' '+m[m.length-2]+' went offline (last will)');r.offline=off}
+
+const sample={site:'lab1',rack:'R04',pos:'cold-mid',aisle:'cold',device:'esp32-r04-cm',temp_c:24.3,humidity_pct:45.1,dewpoint_c:11.6,pressure_hpa:1012.4,rssi:-61,ts:1765563240};
+$('#schema').textContent=JSON.stringify(sample,null,2);
+$('#pIn').value=JSON.stringify(sample,null,2);
+$('#cpy').addEventListener('click',async e=>{try{await navigator.clipboard.writeText(JSON.stringify(sample,null,2));e.target.textContent='Copied'}catch{e.target.textContent='Copy blocked, select the text instead'}setTimeout(()=>e.target.textContent='Copy example',2000)});
+$('#pGo').addEventListener('click',()=>{const st=$('#pStatus');try{const r=ingest(JSON.parse($('#pIn').value));S.sel=r.id;tick();st.textContent='Accepted. Rack '+r.id+' is showing your reading for the next 30 seconds.'}catch(err){st.textContent='Not accepted: '+err.message}});
+$('#pHot').addEventListener('click',()=>{const o={...sample,temp_c:33.8,humidity_pct:38,dewpoint_c:17.2,ts:Math.floor(Date.now()/1000)};$('#pIn').value=JSON.stringify(o,null,2);$('#pGo').click()});
+
+let client=null;
+function loadMqtt(){return window.mqtt?Promise.resolve():new Promise((ok,no)=>{const s=document.createElement('script');s.src='https://unpkg.com/mqtt@5.10.1/dist/mqtt.min.js';s.onload=ok;s.onerror=()=>no(new Error('could not load the MQTT library'));document.head.appendChild(s)})}
+function mStat(t){$('#mStatus').textContent=t}
+$('#mqttForm').addEventListener('submit',async e=>{e.preventDefault();
+ const url=$('#mUrl').value.trim(),pre=($('#mTopic').value.trim()||PREFIX_DEFAULT).replace(/\/+$/,'');
+ try{localStorage.setItem('dcmon-mqtt',JSON.stringify({url,pre}))}catch{}
+ mStat('Connecting to '+url+' …');$('#mGo').disabled=true;
+ try{await loadMqtt()}catch(err){mStat('Could not start: '+err.message+'.');$('#mGo').disabled=false;return}
+ let opened=false;
+ client=mqtt.connect(url,{clientId:'dcmon-'+Math.random().toString(16).slice(2,10),connectTimeout:8000,reconnectPeriod:0});
+ client.on('connect',()=>{opened=true;client.subscribe([pre+'/+/+/env',pre+'/+/+/status']);mStat('Connected. Subscribed to '+pre+'/+/+/env');$('#srcLbl').textContent='Source: simulator + live MQTT';$('#mStop').disabled=false;addLog('info','Connected to MQTT broker '+url)});
+ client.on('message',(topic,buf)=>{const msg=buf.toString();try{if(topic.endsWith('/status'))status(topic,msg);else ingest(JSON.parse(msg),topic)}catch(err){mStat('Ignored a message on '+topic+': '+err.message)}});
+ const fail=()=>{if(opened){mStat('Disconnected from broker.');addLog('warn','MQTT connection closed')}else mStat('Could not reach the broker. Inside the Claude viewer outside connections are blocked, so open the GitHub Pages copy for live MQTT. Elsewhere, check the URL and that the broker accepts WebSockets.');$('#mGo').disabled=false;$('#mStop').disabled=true;$('#srcLbl').textContent='Source: simulated IoT sensors';try{client.end(true)}catch{}};
+ client.on('close',fail);client.on('error',()=>{});
+});
+$('#mStop').addEventListener('click',()=>{if(client)client.end(true)});
+try{const s=JSON.parse(localStorage.getItem('dcmon-mqtt')||'null');if(s){$('#mUrl').value=s.url;$('#mTopic').value=s.pre}}catch{}
+
+// ---------- start ----------
+const t0=Date.now();
+log.push({t:new Date(t0-38*60000),sev:'ok',text:'Shift handover complete. All systems normal.'},{t:new Date(t0-52*60000),sev:'info',text:'CRAC-1 filter change completed under change CHG-1042.'});
+addLog('info','Monitoring started. 8 racks, 2 CRAC units, 1 UPS.');
+for(let i=0;i<40;i++){tick()}
+alerts.forEach(a=>a.at=new Date(t0-6*60000));alSig='';
+render();
+setInterval(tick,TICK);
+new ResizeObserver(()=>render()).observe($('#pueChart'));
+}
+</script>
+</body>
+</html>
