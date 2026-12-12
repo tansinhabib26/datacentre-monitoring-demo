@@ -2,8 +2,28 @@
 
 Portfolio projects by Tansin Habib for data centre operations technician roles: a live data hall monitoring console, an IoT rack sensor that feeds it real temperature and humidity readings over MQTT, and an interactive technician shift simulator.
 
+**Data Hall 3D (real-time, with auto demo):** https://tansinhabib26.github.io/datacentre-monitoring-demo/datahall-3d/  
 **Live dashboard:** https://tansinhabib26.github.io/datacentre-monitoring-demo/dashboard/  
 **Technician shift simulator:** https://tansinhabib26.github.io/datacentre-monitoring-demo/technician-sim/
+
+![Data Hall 3D](datahall-3d/docs/overview.jpg)
+
+## Data Hall 3D
+
+A real-time 3D model of a data hall that runs in the browser (Three.js, no build step):
+
+- **8 racks** in two rows with cold-aisle containment, raised-floor tiles, an overhead fibre tray, **2 CRAC units** and a **UPS + battery** line-up.
+- **Live airflow**: cold air rises from the floor tiles, passes through the servers and returns hot to the CRACs. Rack fronts glow by inlet temperature; a missing blanking panel shows as orange recirculation.
+- **Alarms** with ASHRAE TC 9.9 thresholds and the 80% feed rule, each linked to a technician runbook. **Drills**: CRAC failure, utility power cut (UPS → generator → ATS), hot spot, PDU overload, dry air.
+- **IoT over MQTT**: connects to a broker over secure WebSocket using the same topics and JSON as the [ESP32 / Raspberry Pi firmware](iot-sensor/). A **virtual ESP32** publishes readings when no hardware is around; live probes turn pink and the rack shows LIVE.
+- **Technician shift in 3D**: the technician walks to the equipment and works four tickets (hot spot, smart-hands disk swap, fibre cross-connect, PDU change under a MOP). You make each decision and get scored on safety, accuracy and SLA.
+- **Auto demo**: one button plays the whole shift with captions. Add `?demo` to the URL to start it directly.
+- **Phones**: lite mode (fewer particles, no shadows) turns on for small, low-power devices and reduced motion; `?lite=1` forces it.
+
+| | |
+|---|---|
+| ![Cold aisle](datahall-3d/docs/cold-aisle.jpg) | ![Technician ticket](datahall-3d/docs/technician.jpg) |
+| ![IoT live](datahall-3d/docs/iot-live.jpg) | ![Power cut drill](datahall-3d/docs/drill.jpg) |
 
 ![Dashboard](dashboard/docs/screenshot.png)
 
@@ -11,6 +31,7 @@ Portfolio projects by Tansin Habib for data centre operations technician roles: 
 
 | Folder | What it is |
 |---|---|
+| [datahall-3d/](datahall-3d/) | Real-time 3D data hall with airflow, alarms, drills, MQTT IoT sensors, technician tickets and an auto-play demo. |
 | [dashboard/](dashboard/) | Web console for an 8-rack data hall: inlet/outlet temperature heatmap, humidity and dew point, A/B feed power, UPS and generator, CRAC units, PUE. ASHRAE-based alarms with acknowledge/escalate/clear, a runbook for every alarm, an event log, and fault drills (CRAC failure, utility outage, PDU overload, hot spot, dry air). |
 | [iot-sensor/](iot-sensor/) | ESP32 / Raspberry Pi rack sensor that publishes JSON over MQTT, plus a Python simulator for running without hardware. |
 | [technician-sim/](technician-sim/) | Interactive night-shift simulator: work a ticket queue (smart-hands disk swap, rack and stack, fibre cross-connect, PDU trip, hot spot, UPS on battery, visitor access, PDU change with MOP and rollback) and get scored on safety, accuracy and SLA, with an end-of-shift report. |
@@ -22,7 +43,7 @@ Portfolio projects by Tansin Habib for data centre operations technician roles: 
 ## How they connect
 
 ```
-ESP32 / Raspberry Pi sensor ──MQTT──▶ broker.hivemq.com ──WebSocket──▶ dashboard
+ESP32 / Raspberry Pi sensor ──MQTT──▶ broker.hivemq.com ──WebSocket──▶ dashboard / Data Hall 3D
    dcops-demo/lab1/rack/<R01-R08>/<cold-top|cold-mid|cold-bot|hot>/env
 ```
 
@@ -34,4 +55,4 @@ Environmental monitoring against ASHRAE TC 9.9 limits · hot/cold aisle containm
 
 ## Publish on GitHub Pages
 
-Settings → Pages → Deploy from a branch → `main` / root. The dashboard is then served at `/dashboard/` and the simulator at `/technician-sim/`.
+The `.github/workflows/pages.yml` workflow publishes the site on every push to `main` (Settings → Pages → Source: GitHub Actions). The 3D hall is served at `/datahall-3d/`, the dashboard at `/dashboard/` and the simulator at `/technician-sim/`.
