@@ -12,6 +12,7 @@ const rowSign = row => (row === 'A' ? -1 : 1);
 const CORRIDOR = 2.15, CRAC_X = 3.25;
 const SERVERS = 10, U_H = 0.15, SLOT0 = 0.22;
 export const GAP_SLOT = 5; // R02's missing blanking panel sits at this slot
+export const NEW_SLOT = 7, NEW_RACK = 'R07'; // empty U (covered by a blanking panel) for the rack-and-stack ticket
 
 const lerp = (a, b, t) => a + (b - a) * t;
 const ease = t => (t < .5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2);
@@ -178,7 +179,7 @@ export function createScene(container, sim, opts) {
     for (let s = 0; s < SERVERS; s++) {
       const idx = ri * SERVERS + s;
       const y = SLOT0 + s * U_H + U_H / 2;
-      const hidden = o.r.id === 'R02' && s === GAP_SLOT;
+      const hidden = (o.r.id === 'R02' && s === GAP_SLOT) || (o.r.id === NEW_RACK && s === NEW_SLOT);
       tmpM.makeTranslation(0, y, RD / 2 - .04 - .15); if (hidden) tmpM.scale(tmpV.set(0, 0, 0));
       servers.setMatrixAt(idx, tmpM.premultiply(o.g.matrixWorld));
       tmpM.makeTranslation(0, y + U_H / 2 - .03, RD / 2 - .039); if (hidden) tmpM.scale(tmpV.set(0, 0, 0));
@@ -198,6 +199,70 @@ export function createScene(container, sim, opts) {
   const gapY = SLOT0 + GAP_SLOT * U_H + U_H / 2;
   const blank = new THREE.Mesh(new THREE.BoxGeometry(RW - .07, U_H - .01, .02), M.blank);
   blank.position.set(0, gapY, RD / 2 + .35); blank.visible = false; r02.g.add(blank);
+  // R07: an empty U covered by a blanking panel, ready for a new server
+  const r07 = rackById(NEW_RACK), newY = SLOT0 + NEW_SLOT * U_H + U_H / 2;
+  const blank7 = new THREE.Mesh(new THREE.BoxGeometry(RW - .07, U_H - .01, .02), M.blank); blank7.position.set(0, newY, RD / 2 - .02); r07.g.add(blank7);
+  const tor = 9; // top slot of every rack is the top-of-rack switch
+  const torY = SLOT0 + tor * U_H + U_H / 2;
+  // ---- detailed front panels on R07 for the cabling close-up ----
+  const FP_W = RW - .06, FP_H = U_H - .02;
+  function plate(draw, w = 1120, h = 260) {
+    const c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d'); draw(x, w, h);
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
+  }
+  const SW_PORTS = {};
+  const swTex = plate((x, w, h) => {
+    x.fillStyle = '#1b2230'; x.fillRect(0, 0, w, h);
+    x.fillStyle = '#7f8ea3'; x.font = 'bold 22px monospace'; x.fillText('ToR-SW-R07  48x? 24x1G + 2xSFP+', 16, 28);
+    x.font = 'bold 20px monospace';
+    for (let i = 1; i <= 24; i++) {
+      const col = Math.floor((i - 1) / 2), row = (i - 1) % 2, cx = 70 + col * 56, cy = row ? 190 : 110;
+      x.fillStyle = '#05070b'; x.fillRect(cx - 22, cy - 20, 44, 40); x.fillStyle = '#2b3446'; x.fillRect(cx - 10, cy + 12, 20, 8);
+      x.fillStyle = '#9fb3c8'; x.fillText(String(i), cx - (i > 9 ? 12 : 6), row ? cy + 42 : cy - 26);
+      SW_PORTS[i] = [cx / w, cy / h];
+    }
+    [[25, 880], [26, 980]].forEach(([n, cx]) => { const cy = 150; x.strokeStyle = '#ffe14d'; x.lineWidth = 3; x.strokeRect(cx - 34, cy - 18, 68, 36); x.fillStyle = '#05070b'; x.fillRect(cx - 30, cy - 14, 60, 28); x.fillStyle = '#ffe14d'; x.fillText('SFP+ ' + n, cx - 46, cy - 28); SW_PORTS[n] = [cx / w, cy / h]; });
+  });
+  const swPlate = new THREE.Mesh(new THREE.PlaneGeometry(FP_W, FP_H), new THREE.MeshBasicMaterial({ map: swTex }));
+  swPlate.position.set(0, torY, RD / 2 - .028); r07.g.add(swPlate);
+  const swPort = n => { const [u, v] = SW_PORTS[n]; return new THREE.Vector3((u - .5) * FP_W, torY + (.5 - v) * FP_H, RD / 2 - .026); };
+  const NIC = { NIC1: [.62, .55], NIC2: [.74, .55], iDRAC: [.88, .55] };
+  const srvTex = plate((x, w, h) => {
+    x.fillStyle = '#2b3446'; x.fillRect(0, 0, w, h);
+    x.fillStyle = '#c9d6e6'; x.font = 'bold 26px monospace'; x.fillText('web-07  R07-U33', 40, 70); x.fillStyle = '#7f8ea3'; x.font = '20px monospace'; x.fillText('SN 7Q2K-9XA', 40, 110);
+    for (let k = 0; k < 6; k++) { x.fillStyle = '#1a202b'; x.fillRect(40 + k * 70, 140, 60, 90); x.fillStyle = '#3a4558'; x.fillRect(46 + k * 70, 150, 48, 70); }
+    x.font = 'bold 22px monospace';
+    for (const [n, [u, v]] of Object.entries(NIC)) { const cx = u * w, cy = v * h; x.fillStyle = '#05070b'; x.fillRect(cx - 24, cy - 20, 48, 40); x.fillStyle = n === 'iDRAC' ? '#8af' : '#9fb3c8'; x.fillText(n, cx - (n.length * 6.5), cy + 48); }
+  });
+  const nicPort = n => { const [u, v] = NIC[n]; return new THREE.Vector3((u - .5) * FP_W, newY + (.5 - v) * FP_H, RD / 2 - .026); };
+
+  // a simple stylised hand holding a connector; the plug points along local -z
+  const skinM = new THREE.MeshStandardMaterial({ color: 0xd9a27a, roughness: .7 });
+  const gloveM = new THREE.MeshStandardMaterial({ color: 0x2b3a55, roughness: .8 });
+  function makeHand(plugColor = 0x3d8bff, kind = 'rj45') {
+    const h = new THREE.Group();
+    const palm = new THREE.Mesh(new THREE.BoxGeometry(.055, .02, .07), skinM); palm.position.set(.0, .03, .06); h.add(palm);
+    const cuff = new THREE.Mesh(new THREE.CylinderGeometry(.03, .032, .06, 12), gloveM); cuff.rotation.x = Math.PI / 2; cuff.position.set(0, .03, .12); h.add(cuff);
+    for (let i = 0; i < 4; i++) { const f = new THREE.Mesh(new THREE.CapsuleGeometry(.0075, .03, 3, 6), skinM); f.position.set(-.02 + i * .0135, .018, .02); f.rotation.x = 1.2; h.add(f); }
+    const th = new THREE.Mesh(new THREE.CapsuleGeometry(.008, .028, 3, 6), skinM); th.position.set(-.032, .012, .035); th.rotation.set(.9, 0, .7); h.add(th);
+    const plug = new THREE.Mesh(kind === 'lc' ? new THREE.BoxGeometry(.016, .009, .03) : kind === 'c13' ? new THREE.BoxGeometry(.024, .016, .03) : new THREE.BoxGeometry(.013, .011, .026),
+      new THREE.MeshStandardMaterial({ color: kind === 'lc' ? 0x2f7bff : kind === 'c13' ? 0x15181e : 0xe8f4ff, transparent: kind === 'rj45', opacity: .85, roughness: .3 }));
+    plug.position.set(0, 0, 0); h.add(plug);
+    const boot = new THREE.Mesh(new THREE.CylinderGeometry(.005, .006, .03, 8), new THREE.MeshStandardMaterial({ color: plugColor })); boot.rotation.x = Math.PI / 2; boot.position.z = .028; h.add(boot);
+    h.traverse(m => { if (m.isMesh) m.castShadow = true; });
+    return h;
+  }
+  let follow = null; // { obj, off: Vector3 world offset }
+  const callouts = [];
+  function callout(parent, pos, text) {
+    const el = document.createElement('div'); el.className = 'rlabel callout'; el.innerHTML = '<b>' + text + '</b>';
+    const o = new CSS2DObject(el); o.position.copy(pos).add(new THREE.Vector3(0, .05, .02)); parent.add(o); callouts.push(o);
+    const ring = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(.05, .045, .01)), new THREE.LineBasicMaterial({ color: CYAN })); ring.position.copy(pos); parent.add(ring); o.userData.ring = ring;
+    return o;
+  }
+  function clearCallouts() { callouts.splice(0).forEach(o => { o.parent.remove(o.userData.ring); o.parent.remove(o); o.element.remove(); }); }
+  const frontDir = o => new THREE.Vector3(0, 0, -o.s); // world direction a rack front faces
+
 
   // ---------- CRAC units ----------
   const C = sim.cracs.map((c, i) => {
@@ -318,11 +383,12 @@ export function createScene(container, sim, opts) {
   let walk = null, work = 0;
 
   const spot = {
-    front: id => { const o = rackById(id); return new THREE.Vector3(o.x - .32, 0, o.s * (FRONT_Z - .36)); },
+    front: id => { const o = rackById(id); return new THREE.Vector3(o.x - .45, 0, o.s * (FRONT_Z - .36)); },
     back: id => { const o = rackById(id); return new THREE.Vector3(o.x - .32, 0, o.s * (BACK_Z + .42)); },
     crac: id => { const o = C.find(c => c.c.id === id); return new THREE.Vector3(o.sx * (CRAC_X - .85), 0, .9); },
     ups: () => new THREE.Vector3(1.6, 0, -2.6),
     door: () => new THREE.Vector3(-CORRIDOR, 0, 3.2),
+    goods: () => new THREE.Vector3(-CORRIDOR, 0, 2.6),
   };
   function techTo(target) {
     const p = tech.position.clone(), pts = [];
@@ -376,6 +442,16 @@ export function createScene(container, sim, opts) {
   });
 
   // ---------- animations used by technician tickets ----------
+  let installed = null;
+  async function drawTube(parent, pts, color, r, ms) {
+    const curve = new THREE.CatmullRomCurve3(pts, false, 'catmullrom', .3);
+    const geo = new THREE.TubeGeometry(curve, 80, r, 6, false);
+    const mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color, roughness: .5, emissive: color, emissiveIntensity: .25 }));
+    parent.add(mesh); const total = geo.index.count; geo.setDrawRange(0, 0);
+    await tween(ms, t => geo.setDrawRange(0, Math.floor(total * ease(t))));
+    return mesh;
+  }
+  function tags(parent, at) { at.forEach(p => { const m = new THREE.Mesh(new THREE.BoxGeometry(.03, .018, .004), new THREE.MeshBasicMaterial({ color: 0xffffff })); m.position.copy(p).add(new THREE.Vector3(0, -.025, .02)); parent.add(m); }); }
   const tweens = [];
   function tween(ms, fn) { return new Promise(res => tweens.push({ t: 0, d: ms / 1000, fn, res })); }
   const anim = {
@@ -415,6 +491,84 @@ export function createScene(container, sim, opts) {
       await sleep(350);
       await tween(900, t => { p.group.position.z = p.home.z - .5 + ease(t) * .5; p.group.position.y = p.home.y - .2 + ease(t) * .2; });
     },
+    async installServer() {
+      const g = r07.g;
+      await tween(700, t => { blank7.position.z = RD / 2 - .02 + ease(t) * .45; blank7.material.opacity = 1; }); blank7.visible = false;
+      const rails = [-1, 1].map(sx => { const m = new THREE.Mesh(new THREE.BoxGeometry(.02, .03, RD - .1), M.rackEdge); m.position.set(sx * (RW / 2 - .04), newY - U_H / 2 + .02, 0); m.scale.z = .01; g.add(m); return m; });
+      await tween(800, t => rails.forEach(m => (m.scale.z = Math.max(.01, ease(t)))));
+      const srv = new THREE.Mesh(new THREE.BoxGeometry(RW - .06, U_H - .02, .7), M.server); srv.castShadow = true;
+      const face = new THREE.Mesh(new THREE.BoxGeometry(RW - .1, .012, .005), new THREE.MeshBasicMaterial({ color: 0x1f6f86 })); face.position.set(0, U_H / 2 - .03, .351); srv.add(face);
+      const l1 = new THREE.Mesh(ledGeo, new THREE.MeshBasicMaterial({ color: 0x333333 })); l1.position.set(-RW / 2 + .09, 0, .355); srv.add(l1);
+      const l2 = l1.clone(); l2.material = l1.material.clone(); l2.position.x += .05; srv.add(l2);
+      srv.userData.leds = [l1, l2]; installed = srv;
+      const fp = new THREE.Mesh(new THREE.PlaneGeometry(FP_W, FP_H), new THREE.MeshBasicMaterial({ map: srvTex })); fp.position.z = .3531; srv.add(fp);
+      const hands = [-1, 1].map(sx => { const h = makeHand(0x333333); h.children.slice(-2).forEach(m => (m.visible = false)); h.rotation.set(0, sx * Math.PI / 2, sx * Math.PI / 2); h.position.set(sx * (RW / 2 - .01), 0, .2); srv.add(h); return h; });
+      const zEnd = RD / 2 - .04 - .35, zStart = zEnd + .9;
+      srv.position.set(0, newY, zStart); g.add(srv);
+      await tween(1600, t => { srv.position.z = lerp(zStart, zEnd, ease(t)); });
+      hands.forEach(h => srv.remove(h));
+    },
+    // hand carries a plug along a cable route, cable draws behind it, camera follows like a video
+    async handCable({ rackId = NEW_RACK, pts, color, kind, from, to, back = false, ms = 2600 }) {
+      const o = rackById(rackId), g = o.g, dir = back ? -1 : 1; // dir: which way the ports face (local z)
+      const hand = makeHand(color, kind); if (back) hand.rotation.y = Math.PI; g.add(hand);
+      const wdir = frontDir(o).multiplyScalar(dir);
+      const side = new THREE.Vector3(wdir.z, 0, -wdir.x);
+      follow = { obj: hand, off: wdir.clone().multiplyScalar(.42).add(new THREE.Vector3(0, .16, 0)).add(side.multiplyScalar(.16)) };
+      const c1 = from ? callout(g, pts[0], from) : null;
+      // 1) plug into the source port
+      const p0 = pts[0].clone();
+      if (from) { await tween(700, t => hand.position.copy(p0).add(new THREE.Vector3(0, 0, dir * (.08 - ease(t) * .075)))); await sleep(250); }
+      // 2) carry the cable along its route
+      const curve = new THREE.CatmullRomCurve3(pts.map((p, i) => (i === pts.length - 1 ? p.clone().add(new THREE.Vector3(0, 0, dir * .07)) : p)), false, 'catmullrom', .3);
+      const geo = new THREE.TubeGeometry(curve, 120, kind === 'c13' ? .008 : .0055, 6, false);
+      const cable = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color, roughness: .45, emissive: color, emissiveIntensity: .25 })); g.add(cable);
+      const total = geo.index.count; geo.setDrawRange(0, 0);
+      const c2 = callout(g, pts[pts.length - 1], to);
+      await tween(ms, t => { const k = ease(t); hand.position.copy(curve.getPoint(k)); geo.setDrawRange(0, Math.floor(total * k)); });
+      // 3) push it home: click
+      const pe = pts[pts.length - 1];
+      await tween(600, t => hand.position.copy(pe).add(new THREE.Vector3(0, 0, dir * (.07 - ease(t) * .065))));
+      c2.element.classList.add('done'); c2.element.querySelector('b').textContent = to + ' ✓';
+      const led = new THREE.Mesh(new THREE.BoxGeometry(.01, .008, .004), new THREE.MeshBasicMaterial({ color: 0x2bff88 })); led.position.copy(pe).add(new THREE.Vector3(.016, .022, dir * .004)); g.add(led);
+      await sleep(700);
+      await tween(450, t => hand.position.copy(pe).add(new THREE.Vector3(0, ease(t) * .05, dir * (.005 + ease(t) * .2))));
+      g.remove(hand); follow = null; void c1;
+      return cable;
+    },
+    async cords() {
+      const y = newY, z = -RD / 2 - .012;
+      // PSU inlets on the server's rear
+      const g = r07.g;
+      [-.12, .12].forEach((x, i) => { const m = new THREE.Mesh(new THREE.BoxGeometry(.05, .04, .01), new THREE.MeshStandardMaterial({ color: 0x111418 })); m.position.set(x, y, z); g.add(m); });
+      for (const [k, col, x] of [[0, 0xff2f4f, -.12], [1, 0x2f7bff, .12]]) {
+        const px = (k ? 1 : -1) * (RW / 2 - .05), outlet = new THREE.Vector3(px, y - .25, -RD / 2 - .053);
+        const ol = new THREE.Mesh(new THREE.BoxGeometry(.03, .02, .006), new THREE.MeshStandardMaterial({ color: 0x05070b })); ol.position.copy(outlet); g.add(ol);
+        await this.handCable({ pts: [new THREE.Vector3(x, y, z - .012), new THREE.Vector3(x * 1.3, y - .06, z - .12), new THREE.Vector3(px * .9, y - .2, -RD / 2 - .14), outlet.clone()], color: col, kind: 'c13', from: 'PSU' + (k + 1), to: 'PDU ' + (k ? 'B' : 'A') + ' outlet 7', back: true, ms: 2000 });
+      }
+      installed?.userData.leds.forEach((l, i) => l.material.color.setHex(i ? 0x00f0ff : 0x2bff88));
+      await sleep(600); clearCallouts();
+    },
+    async patch() {
+      const s0 = nicPort('NIC1'), d = swPort(12), mx = RW / 2 - .03;
+      const pts = [s0, s0.clone().add(new THREE.Vector3(.04, .03, .07)), new THREE.Vector3(mx, newY + .12, RD / 2 + .07), new THREE.Vector3(mx, torY - .1, RD / 2 + .07), d.clone().add(new THREE.Vector3(.05, -.02, .06)), d];
+      await this.handCable({ pts, color: 0x3d8bff, kind: 'rj45', from: 'Server NIC1', to: 'Switch port 12' });
+      tags(r07.g, [s0, d]); await sleep(500); clearCallouts();
+    },
+    async uplink() {
+      const s0 = swPort(25);
+      const pts = [s0, s0.clone().add(new THREE.Vector3(.02, .05, .07)), new THREE.Vector3(.2, RH + .03, RD / 2 + .04), new THREE.Vector3(.12, trayY - .03, .34), new THREE.Vector3(-.5, trayY + .03, .3)];
+      await this.handCable({ pts: pts.slice().reverse(), color: 0xffe14d, kind: 'lc', from: null, to: 'SFP+ port 25 (uplink)', ms: 2600 });
+      tags(r07.g, [s0]); await sleep(500); clearCallouts();
+    },
+    async velcro() {
+      const g = r07.g;
+      for (let i = 0; i < 4; i++) {
+        const v = new THREE.Mesh(new THREE.TorusGeometry(.02, .006, 6, 14), new THREE.MeshBasicMaterial({ color: 0x111111 }));
+        v.position.set(RW / 2 - .02, newY + .15 + i * .2, RD / 2 + .06); v.rotation.x = Math.PI / 2; v.scale.setScalar(.01); g.add(v);
+        await tween(220, t => v.scale.setScalar(Math.max(.01, ease(t))));
+      }
+    },
     pduLed(id, feed, on) { const o = rackById(id); o.pdus[feed === 'A' ? 0 : 1].led.material.color.setHex(on ? 0x2bff88 : 0x333333); },
     focusFront, focusBack, view: v => VIEWS[v]?.(),
     techLabel: txt => { techEl.querySelector('span').textContent = txt; },
@@ -427,7 +581,11 @@ export function createScene(container, sim, opts) {
   const tmpCol = new THREE.Color();
   function frame() {
     const dt = Math.min(clock.getDelta(), .1), t = clock.elapsedTime;
-    if (fly) {
+    if (follow && !fly) {
+      follow.obj.getWorldPosition(tmpV);
+      const k = 1 - Math.exp(-dt * 5);
+      controls.target.lerp(tmpV, k); camera.position.lerp(tmpV.clone().add(follow.off), k);
+    } else if (fly) {
       fly.t += dt / fly.d; const k = ease(Math.min(1, fly.t));
       camera.position.lerpVectors(fly.p0, fly.p1, k); controls.target.lerpVectors(fly.t0, fly.t1, k);
       if (fly.t >= 1) fly = null;
@@ -495,6 +653,7 @@ export function createScene(container, sim, opts) {
       arms[1].rotation.x = work ? -1.1 + Math.cos(t * 8) * .25 : arms[1].rotation.x * .85;
       tech.position.y = 0;
     }
+    tech.getWorldPosition(tmpV); tmpV.y += 1.1; tech.visible = camera.position.distanceTo(tmpV) > 1.5 || !!tour;
     if (selRing.visible) selRing.material.opacity = .55 + .35 * Math.sin(t * 3);
 
     renderer.render(scene, camera);

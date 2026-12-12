@@ -2,6 +2,7 @@ import { createSim, RUNBOOKS, FEED_KW, TICK_MS } from './sim.js';
 import { createScene } from './scene.js';
 import { createShift, TICKETS } from './tech.js';
 import { createIot, DEFAULTS } from './iot.js';
+import { PROCEDURES, startPractice, pick } from './practice.js';
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -167,6 +168,7 @@ const SHEETS = {
     $('#vStop').onclick = () => { iot.stopVirtual(); SHEETS.iot(); };
     renderFeed(lastFeed);
   },
+  practice() { $('#sTitle').textContent = 'Practice the steps'; renderPractice(); },
   views() {
     $('#sTitle').textContent = 'Camera and display';
     $('#sBody').innerHTML = '<div class="grid2">' + [['overview', 'Overview'], ['cold', 'Cold aisle (inside containment)'], ['hot', 'Hot aisle'], ['top', 'Top-down floor plan'], ['power', 'UPS and power']].map(([k, t]) => '<button class="btn" data-v="' + k + '">' + t + '</button>').join('') + '<button class="btn" data-v="tour">Auto orbit</button></div>' +
@@ -175,7 +177,7 @@ const SHEETS = {
   },
   about() {
     $('#sTitle').textContent = 'About this project';
-    $('#sBody').innerHTML = '<p>A portfolio demo by <b>Tansin Habib</b> for data centre operations technician roles. It shows how a technician monitors a data hall, triages alarms and works tickets safely.</p><ul class="note"><li>3D scene: Three.js, no build step, runs on GitHub Pages.</li><li>Physics-lite simulation: CRAC supply air, rack heat load, recirculation, UPS battery and generator transfer, humidity and dew point, PUE.</li><li>Alarms: ASHRAE TC 9.9 class A1 thresholds and 80% feed rule, each with a runbook.</li><li>IoT: ESP32 / Raspberry Pi firmware publishing JSON over MQTT, subscribed here over WebSockets.</li><li>Technician shift: smart hands, cross-connect, MOP-based PDU change, scored on safety and accuracy.</li></ul><div class="rowb"><button class="btn primary" id="aDemo">▶ Play the auto demo</button><a class="btn" href="https://github.com/tansinhabib26/datacentre-monitoring-demo">Source on GitHub</a><a class="btn" href="https://tansinhabib26.github.io/tansin-portfolio/">Portfolio</a></div>';
+    $('#sBody').innerHTML = '<p>A portfolio demo by <b>Tansin Habib</b> for data centre operations technician roles. It shows how a technician monitors a data hall, triages alarms and works tickets safely.</p><ul class="note"><li>3D scene: Three.js, no build step, runs on GitHub Pages.</li><li>Physics-lite simulation: CRAC supply air, rack heat load, recirculation, UPS battery and generator transfer, humidity and dew point, PUE.</li><li>Alarms: ASHRAE TC 9.9 class A1 thresholds and 80% feed rule, each with a runbook.</li><li>IoT: ESP32 / Raspberry Pi firmware publishing JSON over MQTT, subscribed here over WebSockets.</li><li>Technician shift: hot spot, smart hands, rack and stack, structured cabling with port close-ups, cross-connect and a MOP-based PDU change, scored on safety and accuracy.</li><li>Practice mode: order the steps of six procedures, with hints.</li></ul><div class="rowb"><button class="btn primary" id="aDemo">▶ Play the auto demo</button><a class="btn" href="https://github.com/tansinhabib26/datacentre-monitoring-demo">Source on GitHub</a><a class="btn" href="https://tansinhabib26.github.io/tansin-portfolio/">Portfolio</a></div>';
     $('#aDemo').onclick = () => { closeSheet(); autoDemo(); };
   },
 };
@@ -190,7 +192,7 @@ function renderTech() {
     const q = typeof st.q === 'function' ? st.q(sim) : st.q;
     b.innerHTML = '<div class="note">' + esc(cur.tk.id) + ' · ' + esc(cur.tk.title) + ' · step ' + (cur.i + 1) + ' of ' + cur.tk.steps.length + '</div>' +
       (moving ? '<p class="step"><q>Technician moving into position…</q></p>' :
-        '<div class="step"><q>' + esc(q) + '</q>' + st.opts.map((o, k) => '<button class="btn choice" data-k="' + k + '"' + (fb ? ' disabled' : '') + '>' + esc(typeof o.t === 'function' ? o.t(sim) : o.t) + '</button>').join('') + '</div>') +
+        '<div class="step"><q>' + esc(q) + '</q>' + (techView.order ||= st.opts.map((_, k) => k).sort(() => Math.random() - .5)).map(k => { const o = st.opts[k]; return '<button class="btn choice" data-k="' + k + '"' + (fb ? ' disabled' : '') + '>' + esc(typeof o.t === 'function' ? o.t(sim) : o.t) + '</button>'; }).join('') + '</div>') +
       (fb ? '<div class="fb ' + (fb.ok ? 'ok' : 'no') + '">' + (fb.ok ? '✓ Correct.' : '✗ ' + esc(fb.why) + ' The technician does it the right way.') + '</div>' : '');
     b.onclick = e => { const k = e.target.dataset.k; if (k != null) shift.answer(+k); };
     return;
@@ -207,12 +209,41 @@ function renderTech() {
 }
 const scoreHtml = r => '<div class="score"><div><b>' + r.safety + '%</b><small>Safety</small></div><div><b>' + r.accuracy + '%</b><small>Accuracy</small></div><div><b>' + r.done + '/' + r.total + '</b><small>Tickets</small></div><div><b>' + r.slaMiss + '</b><small>SLA misses</small></div></div>';
 const shift = createShift(sim, scene.anim, {
-  ticket: cur => { if (tab !== 'tech' && !demoOn) openSheet('tech'); toast(cur.tk.id + ' started'); },
+  ticket: cur => { if (tab !== 'tech' && !demoOn) openSheet('tech'); toast(cur.tk.id + ' started'); const m = cur.tk.title.match(/R0\d/); if (m) selectRack(m[0], false); },
   step: (cur, st, moving) => { techView = { mode: 'step', cur, st, moving, fb: null }; renderTech(); },
   feedback: (ok, why) => { techView.fb = { ok, why }; renderTech(); },
   closed: (done, secs, miss, rep) => { techView = { mode: 'closed', done, secs, miss, rep }; renderTech(); },
   shiftEnd: rep => { if (!demoOn) modal('<h2 style="margin-top:0">End of shift report</h2>' + scoreHtml(rep) + '<p class="note">All tickets closed. In a real handover you would brief the next shift on open alarms and any follow-up work.</p>'); },
 });
+
+// ---------- practice UI ----------
+let pr = null;
+function renderPractice() {
+  if (tab !== 'practice') return;
+  const b = $('#sBody');
+  if (!pr) {
+    b.innerHTML = '<p class="note">Pick a procedure. Tap the steps in the order a technician does them. Wrong order shows a hint. Then watch it done in 3D.</p><div class="tickets">' +
+      PROCEDURES.map(p => '<div class="ticket"><span class="pri">' + p.steps.length + '</span><div><b>' + esc(p.title) + '</b><span>' + (p.ticket ? 'Linked 3D ticket ' + p.ticket : '') + '</span></div><button class="btn sm" data-p="' + p.id + '">Practice</button></div>').join('') + '</div>' +
+      '<p class="note">Hands-on guide for practising with real kit: <a href="https://github.com/tansinhabib26/datacentre-monitoring-demo/blob/main/docs/rack-and-cabling-practice.md">rack and cabling practice plan</a>.</p>';
+    b.onclick = e => { const id = e.target.dataset.p; if (id) { pr = startPractice(id); renderPractice(); } };
+    return;
+  }
+  const finished = !pr.pool.length;
+  const secs = Math.round((performance.now() - pr.t0) / 1000);
+  const tk = pr.p.ticket && TICKETS.find(t => t.id === pr.p.ticket);
+  const canWatch = tk && !shift.isDone(tk.id) && !shift.active && !(tk.needs && !shift.isDone(tk.needs));
+  b.innerHTML = '<div class="note">' + esc(pr.p.title) + ' · ' + pr.done.length + '/' + pr.p.steps.length + ' · mistakes ' + pr.mistakes + '</div>' +
+    '<ol class="porder">' + pr.done.map(s => '<li>✓ ' + esc(s.t) + '</li>').join('') + '</ol>' +
+    (finished ? '<div class="fb ok">Done in ' + secs + ' s with ' + pr.mistakes + ' mistake' + (pr.mistakes === 1 ? '' : 's') + '. ' + (pr.mistakes ? 'Try again for a clean run.' : 'Perfect order.') + '</div>'
+      : (pr.last && !pr.last.ok ? '<div class="fb no">Not yet. Hint for the next step: ' + esc(pr.last.hint) + '</div>' : '') + '<h3>Tap the next step</h3>' + pr.pool.map(s => '<button class="btn choice" data-i="' + s.i + '">' + esc(s.t) + '</button>').join('')) +
+    '<div class="rowb">' + (finished ? '<button class="btn primary" id="pAgain">Practise again</button>' : '') + (canWatch ? '<button class="btn" id="pWatch">Watch it in 3D</button>' : '') + '<button class="btn" id="pBack">All procedures</button></div>';
+  b.onclick = e => {
+    const i = e.target.dataset.i; if (i != null) { const r = pick(pr, +i); if (r === 'wrong') toast('Not that one yet'); renderPractice(); return; }
+    if (e.target.id === 'pAgain') { pr = startPractice(pr.p.id); renderPractice(); }
+    else if (e.target.id === 'pBack') { pr = null; renderPractice(); }
+    else if (e.target.id === 'pWatch') { const id = tk.id; pr = null; openSheet('tech'); shift.start(id); }
+  };
+}
 
 // ---------- IoT UI ----------
 let iotStatus = 'Not connected. Using the simulator.', lastFeed = [];
@@ -292,6 +323,8 @@ async function autoDemo() {
     iot.warm(); iot.warm();
     caption('IoT live', 'Warming the sensor by hand: the live reading climbs, the rack turns amber and an inlet alarm fires within seconds.'); await wait(9000);
     iot.stopVirtual();
+    await playTicket('REQ-2240', 'Rack and stack');
+    await playTicket('CHG-5531', 'Cabling close-up');
     await playTicket('CHG-5517', 'Change');
     await playTicket('CHG-5520', 'Change (MOP)');
     sim.drills.reset(); scene.views.overview();

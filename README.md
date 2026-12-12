@@ -16,7 +16,9 @@ A real-time 3D model of a data hall that runs in the browser (Three.js, no build
 - **Live airflow**: cold air rises from the floor tiles, passes through the servers and returns hot to the CRACs. Rack fronts glow by inlet temperature; a missing blanking panel shows as orange recirculation.
 - **Alarms** with ASHRAE TC 9.9 thresholds and the 80% feed rule, each linked to a technician runbook. **Drills**: CRAC failure, utility power cut (UPS → generator → ATS), hot spot, PDU overload, dry air.
 - **IoT over MQTT**: connects to a broker over secure WebSocket using the same topics and JSON as the [ESP32 / Raspberry Pi firmware](iot-sensor/). A **virtual ESP32** publishes readings when no hardware is around; live probes turn pink and the rack shows LIVE.
-- **Technician shift in 3D**: the technician walks to the equipment and works four tickets (hot spot, smart-hands disk swap, fibre cross-connect, PDU change under a MOP). You make each decision and get scored on safety, accuracy and SLA.
+- **Technician shift in 3D**: the technician walks to the equipment and works six tickets: hot spot, smart-hands disk swap, **rack and stack** (rails, two-person lift, A/B power), **structured cabling** (NIC1 to switch port 12, SFP+ uplink, velcro, labels), fibre cross-connect and a PDU change under a MOP. You make each decision and get scored on safety, accuracy and SLA.
+- **Live hand close-ups**: for every cable the camera follows a hand carrying the plug along its route into the numbered port (server NIC1, switch port 12, SFP+ 25, PDU A/B outlets).
+- **Practice mode**: put the steps of six procedures in the right order, with hints, then watch the same job in 3D. Hands-on plan with real kit: [docs/rack-and-cabling-practice.md](docs/rack-and-cabling-practice.md).
 - **Auto demo**: one button plays the whole shift with captions. Add `?demo` to the URL to start it directly.
 - **Phones**: lite mode (fewer particles, no shadows) turns on for small, low-power devices and reduced motion; `?lite=1` forces it.
 
@@ -24,6 +26,7 @@ A real-time 3D model of a data hall that runs in the browser (Three.js, no build
 |---|---|
 | ![Cold aisle](datahall-3d/docs/cold-aisle.jpg) | ![Technician ticket](datahall-3d/docs/technician.jpg) |
 | ![IoT live](datahall-3d/docs/iot-live.jpg) | ![Power cut drill](datahall-3d/docs/drill.jpg) |
+| ![Cabling close-up](datahall-3d/docs/cabling-closeup.jpg) | ![Practice mode](datahall-3d/docs/practice.jpg) |
 
 ![Dashboard](dashboard/docs/screenshot.png)
 
@@ -39,6 +42,8 @@ A real-time 3D model of a data hall that runs in the browser (Three.js, no build
 ## Project guide
 
 [Interview prep guide (PDF)](docs/interview-prep-guide.pdf): plain-English explanation of each project, the data centre concepts behind them, and common interview questions.
+
+[Rack installation and cabling practice plan](docs/rack-and-cabling-practice.md): eight hands-on exercises with a small rack, patch panel and cable kit.
 
 ## How they connect
 
