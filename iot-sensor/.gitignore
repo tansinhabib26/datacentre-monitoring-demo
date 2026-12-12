@@ -1,0 +1,5 @@
+firmware/esp32/include/config.h
+firmware/esp32/.pio/
+.venv/
+__pycache__/
+*.pyc
